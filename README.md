@@ -109,11 +109,11 @@ Cherry Blossoms · Hacker · Pitch Black · Bonsai · Deep Ocean · Crimson Dusk
 ### Build
 ```
 # Clone repo
-git clone https://github.com/krishna000627-pixel/Questphone
+git clone https://github.com/krishna000627-pixel/Qustphone
 
-# Add local.properties
+# Add local.properties (or keystore.properties, or set the same names as env vars)
 KAI_API_KEY=your_key_here
-KEYSTORE_FILE=questphone_release.jks
+KEYSTORE_FILE=/path/to/your_release.jks
 KEYSTORE_PASSWORD=your_password
 KEY_ALIAS=questphone
 KEY_PASSWORD=your_password

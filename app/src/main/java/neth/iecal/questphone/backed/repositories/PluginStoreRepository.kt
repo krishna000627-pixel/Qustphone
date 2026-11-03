@@ -36,7 +36,7 @@ class PluginStoreRepository @Inject constructor(
     private val userRepository: UserRepository
 ) {
     companion object {
-        const val PLUGINS_URL = "https://raw.githubusercontent.com/krishna000627-pixel/Questphone/main/plugins.json"
+        const val PLUGINS_URL = "https://raw.githubusercontent.com/krishna000627-pixel/Qustphone/main/plugins.json"
         private const val PREFS_NAME = "plugin_store_cache"
         private const val KEY_CATALOG_JSON = "catalog_json"
     }

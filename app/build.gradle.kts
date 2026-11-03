@@ -17,8 +17,8 @@ android {
         applicationId = "neth.iecal.questphone"
         minSdk = 26
         targetSdk = 36
-        versionCode = 501
-        versionName = "501"
+        versionCode = 502
+        versionName = "502"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -34,13 +34,21 @@ android {
         }
     }
 
-    // Load keystore config written by CI (or set manually for local release builds)
-    val localProps = Properties().apply {
-        val f = rootProject.file("local.properties")
-        if (f.exists()) f.inputStream().use { load(it) }
+    // Release signing: env vars (CI) or keystore.properties / local.properties (local builds).
+    // Keys: KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. No keystore lives in the repo.
+    val signingProps = Properties().apply {
+        listOf("local.properties", "keystore.properties").forEach { name ->
+            val f = rootProject.file(name)
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
     }
-    val releaseKeystoreFile = localProps.getProperty("KEYSTORE_FILE")
-    val hasReleaseSigning = releaseKeystoreFile != null && rootProject.file(releaseKeystoreFile).exists()
+    fun signingValue(key: String): String? =
+        System.getenv(key)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(key)
+    val releaseKeystoreFile = signingValue("KEYSTORE_FILE")?.let {
+        val f = File(it)
+        if (f.isAbsolute) f else rootProject.file(it)
+    }
+    val hasReleaseSigning = releaseKeystoreFile != null && releaseKeystoreFile.exists()
 
     signingConfigs {
         create("debugConfig") {
@@ -51,10 +59,10 @@ android {
         }
         if (hasReleaseSigning) {
             create("releaseConfig") {
-                storeFile = rootProject.file(releaseKeystoreFile!!)
-                storePassword = localProps.getProperty("KEYSTORE_PASSWORD")
-                keyAlias = localProps.getProperty("KEY_ALIAS")
-                keyPassword = localProps.getProperty("KEY_PASSWORD")
+                storeFile = releaseKeystoreFile
+                storePassword = signingValue("KEYSTORE_PASSWORD")
+                keyAlias = signingValue("KEY_ALIAS")
+                keyPassword = signingValue("KEY_PASSWORD")
             }
         }
     }

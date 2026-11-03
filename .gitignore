@@ -4,3 +4,8 @@ local.properties
 .gradle/
 build/
 **/.DS_Store
+keystore.properties
+.env
+.env.*
+*.pem
+*.p12
