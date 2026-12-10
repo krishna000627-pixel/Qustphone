@@ -546,9 +546,6 @@ class QuestPhoneLocalServer : Service() {
             "my life" to neth.iecal.questphone.app.navigation.RootRoute.MyLife.route,
             "my life settings" to neth.iecal.questphone.app.navigation.RootRoute.MyLifeSettings.route,
             "app locker settings" to neth.iecal.questphone.app.navigation.RootRoute.AppLockerSettings.route,
-            "app vault" to neth.iecal.questphone.app.navigation.RootRoute.AppVaultSettings.route,
-            "vault" to neth.iecal.questphone.app.navigation.RootRoute.AppVaultSettings.route,
-            "calculator" to neth.iecal.questphone.app.navigation.RootRoute.CalculatorVault.route,
             "plugin store" to neth.iecal.questphone.app.navigation.RootRoute.PluginStore.route,
             "plugins" to neth.iecal.questphone.app.navigation.RootRoute.PluginStore.route,
             "game booster" to neth.iecal.questphone.app.navigation.RootRoute.GameBoosterSettings.route

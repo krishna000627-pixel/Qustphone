@@ -172,7 +172,6 @@ class AppListViewModel @Inject constructor(
         )
         val myLifeEntry = AppInfo(name = "✦ My Life", packageName = "neth.iecal.questphone.my_life")
         val jarvisEntry = AppInfo(name = "⚡ Jarvis", packageName = "neth.iecal.questphone.jarvis")
-        val calculatorEntry = AppInfo(name = "Calculator", packageName = "neth.iecal.questphone.calculator_vault")
         val studyEntry = AppInfo(name = "⚔️ Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
         val pluginStoreEntry = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
         val pluginEntries = try { userRepository.getPluginPackages().toSet() } catch (_: Exception) { emptySet<String>() }
@@ -186,7 +185,7 @@ class AppListViewModel @Inject constructor(
                 ?: userRepository.getGameBoosterName().ifBlank { gameBoosterPkg.substringAfterLast('.') }
             listOf(AppInfo(name = "🎮 $boosterLabel", packageName = gameBoosterPkg))
         } else emptyList()
-        _filteredApps.value = (listOf(jarvisEntry, studyEntry, myLifeEntry, pluginStoreEntry, peopleEntry, calculatorEntry) + gameBoosterEntry + pluginEntries + sortedList)
+        _filteredApps.value = (listOf(jarvisEntry, studyEntry, myLifeEntry, pluginStoreEntry, peopleEntry) + gameBoosterEntry + pluginEntries + sortedList)
             .distinctBy { it.packageName }
     }
 
@@ -287,7 +286,6 @@ class AppListViewModel @Inject constructor(
                 val gameApps = try { userRepository.getGameApps().toSet() } catch (_: Exception) { emptySet() }
                 val gameBoosterPkg = try { userRepository.getGameBoosterPackage() } catch (_: Exception) { "" }
                 val whitelist = if (context.isStrangerMode()) context.getStrangerWhitelist() else null
-                val vaultHidden = neth.iecal.questphone.core.vault.AppVaultManager.getVaultApps(context)
                 val fakePackages = setOf(
                     "neth.iecal.questphone.people_db",
                     "neth.iecal.questphone.my_life",
@@ -303,7 +301,6 @@ class AppListViewModel @Inject constructor(
                         it.packageName !in hidden &&
                         it.packageName !in gameApps &&
                         it.packageName != gameBoosterPkg &&
-                        it.packageName !in vaultHidden &&
                         it.packageName !in fakePackages &&
                         it.packageName != context.packageName &&
                         (whitelist == null || it.packageName in whitelist)
@@ -340,8 +337,7 @@ class AppListViewModel @Inject constructor(
             val peopleEntry = AppInfo(name = "Knowledge Feed", packageName = "neth.iecal.questphone.people_db")
             val myLifeEntry2 = AppInfo(name = "✦ My Life", packageName = "neth.iecal.questphone.my_life")
             val jarvisEntry2 = AppInfo(name = "⚡ Jarvis", packageName = "neth.iecal.questphone.jarvis")
-            val calculatorEntry = AppInfo(name = "Calculator", packageName = "neth.iecal.questphone.calculator_vault")
-            val studyEntry2 = AppInfo(name = "⚔️ Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
+                val studyEntry2 = AppInfo(name = "⚔️ Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
             val pluginStoreEntry2 = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
             // Defensive copy to avoid ConcurrentModificationException
             val pluginPkgs = try { userRepository.getPluginPackages().toSet() } catch (_: Exception) { emptySet() }
@@ -360,7 +356,7 @@ class AppListViewModel @Inject constructor(
                     listOf(AppInfo(name = label2, packageName = gameBoosterPkg2))
                 else emptyList()
             } else emptyList()
-            val internalEntries2 = listOf(jarvisEntry2, studyEntry2, myLifeEntry2, pluginStoreEntry2, peopleEntry, calculatorEntry)
+            val internalEntries2 = listOf(jarvisEntry2, studyEntry2, myLifeEntry2, pluginStoreEntry2, peopleEntry)
             val matchingInternals2 = if (query.isBlank()) internalEntries2
                 else internalEntries2.filter { it.name.contains(query, ignoreCase = true) }
             _filteredApps.value = (matchingInternals2 + gameBoosterEntry2 + pluginEntries2 + sorted)

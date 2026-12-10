@@ -243,7 +243,7 @@ fun LauncherSettingsScreen(
 
     val showLauncher = matches(SettingsCategory.LAUNCHER, "customize", "theme", "wallpaper", "side panel", "hidden apps", "widgets", "profile", "launcher")
     val showFocus = matches(SettingsCategory.FOCUS, "focus", "gatekeeper", "study", "quota", "tracker", "timer", "pomodoro", "time limit", "youtube", "screen time", "notification", "lockdown", "game booster")
-    val showPrivacy = matches(SettingsCategory.PRIVACY, "stranger", "whitelist", "app locker", "pin", "vault", "calculator", "privacy")
+    val showPrivacy = matches(SettingsCategory.PRIVACY, "stranger", "whitelist", "app locker", "pin", "privacy")
     val showRpg = matches(SettingsCategory.RPG, "ascension", "play hub", "stats", "rpg", "coin", "reward", "transaction", "stat", "quest", "json", "converter")
     val showSync = matches(SettingsCategory.SYNC, "backup", "restore", "github", "wifi", "sync", "plugin", "store")
     val showLife = matches(SettingsCategory.LIFE, "my life", "notes", "flashcards", "people", "termux", "bridge", "tools")
@@ -272,7 +272,7 @@ fun LauncherSettingsScreen(
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                "v504",
+                                "v505",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = scheme.primary
@@ -684,7 +684,7 @@ fun LauncherSettingsScreen(
                 // 3. PRIVACY & VAULT
                 if (showPrivacy) {
                     item {
-                        SettingsGroupCard(title = "PRIVACY & VAULT") {
+                        SettingsGroupCard(title = "PRIVACY & LOCK") {
                             if (matches(SettingsCategory.PRIVACY, "stranger", "whitelist")) {
                                 SettingsToggleRow(
                                     icon = Icons.Rounded.NoAccounts,
@@ -711,14 +711,7 @@ fun LauncherSettingsScreen(
                                     onClick = { navigateSafe(RootRoute.AppLockerSettings.route) }
                                 )
                             }
-                            if (matches(SettingsCategory.PRIVACY, "vault", "calculator")) {
-                                SettingsNavRow(
-                                    icon = Icons.Rounded.Calculate,
-                                    title = "Calculator App Vault",
-                                    subtitle = "Hide apps behind a secret calculator code",
-                                    onClick = { navigateSafe(RootRoute.AppVaultSettings.route) }
-                                )
-                            }
+
                         }
                     }
                 }

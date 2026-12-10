@@ -108,8 +108,6 @@ sealed class RootRoute(val route: String) {
 
     // App Locker & Vault
     data object AppLockerSettings           : RootRoute("app_locker_settings/")
-    data object AppVaultSettings            : RootRoute("app_vault_settings/")
-    data object CalculatorVault             : RootRoute("calculator_vault/")
     data object PluginStore                 : RootRoute("plugin_store/")
     data object GameBoosterSettings         : RootRoute("game_booster_settings/")
 }

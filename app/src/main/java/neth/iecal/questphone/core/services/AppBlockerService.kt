@@ -286,28 +286,6 @@ class AppBlockerService : Service() {
             }
         }
 
-        // ── Vault check FIRST — vault-launched apps skip ALL other blocks ──
-        val isVaultActive = detectedForegroundPackage != null &&
-            !isLauncherApp(detectedForegroundPackage) &&
-            neth.iecal.questphone.core.vault.AppVaultManager.isVaultLaunch(applicationContext, detectedForegroundPackage)
-
-        if (detectedForegroundPackage != null && !isLauncherApp(detectedForegroundPackage)) {
-            if (neth.iecal.questphone.core.vault.AppVaultManager.isInVault(applicationContext, detectedForegroundPackage!!)) {
-                // Vault temporarily disabled by user — let all vault apps through freely
-                if (neth.iecal.questphone.core.vault.AppVaultManager.isVaultDisabled(applicationContext)) {
-                    return
-                }
-                if (!isVaultActive) {
-                    showHomwScreenOverlay()
-                    return
-                }
-                // Vault launch active — skip ALL other checks, app is allowed
-                return
-            } else {
-                // Foreground is not a vault app — clear vault session
-                neth.iecal.questphone.core.vault.AppVaultManager.clearVaultLaunch(applicationContext)
-            }
-        }
 
         // Handle locked app detection
         // ── App Locker ──────────────────────────────────────────────
@@ -425,10 +403,6 @@ class AppBlockerService : Service() {
             return false
         }
 
-        // Skip if this app was launched from the vault — it has full access
-        if (neth.iecal.questphone.core.vault.AppVaultManager.isVaultLaunch(applicationContext, detectedForegroundPackage)) {
-            return false
-        }
 
         val isAppCurrentlyLocked = lockedApps.contains(detectedForegroundPackage)
         // Check if the app is currently temporarily unlocked (and not expired)

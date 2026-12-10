@@ -264,10 +264,7 @@ fun DebugCentreScreen(navController: NavController, vm: DebugViewModel = hiltVie
             item {
                 DebugSection("📱 App Tools") {
                     DebugBtn("ℹ App Info") { vm.showAppInfo(ctx) }
-                    DebugBtn("🧹 Clear Update Cache") {
-                        neth.iecal.questphone.backed.update.AppUpdater.clearCache(ctx)
-                        vm.log.value = "✅ Update cache cleared"
-                    }
+
                 }
             }
 

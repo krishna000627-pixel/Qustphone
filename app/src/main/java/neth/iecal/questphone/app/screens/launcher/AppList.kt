@@ -550,7 +550,6 @@ fun AppList(navController: NavController, viewModel: AppListViewModel) {
                         "neth.iecal.questphone.people_db"        -> app.name
                         "neth.iecal.questphone.my_life"          -> app.name
                         "neth.iecal.questphone.jarvis"           -> app.name
-                        "neth.iecal.questphone.calculator_vault" -> app.name
                         "neth.iecal.questphone.study_tracker"    -> app.name // "⚔️ Ascension Hall"
                         "neth.iecal.questphone.pluginstore"      -> app.name // always "Plugin Store" — not renameable
                         else -> viewModel.getDisplayName(app.packageName).ifBlank { app.name }
@@ -571,8 +570,6 @@ fun AppList(navController: NavController, viewModel: AppListViewModel) {
                                             navController.navigate(RootRoute.MyLife.route)
                                         "neth.iecal.questphone.jarvis" ->
                                             navController.navigate(RootRoute.Jarvis.route)
-                                        "neth.iecal.questphone.calculator_vault" ->
-                                            navController.navigate(RootRoute.CalculatorVault.route)
                                         "neth.iecal.questphone.study_tracker" ->
                                             navController.navigate(RootRoute.AscensionHall.route)
                                         "neth.iecal.questphone.pluginstore" ->
@@ -593,7 +590,6 @@ fun AppList(navController: NavController, viewModel: AppListViewModel) {
                                 onLongClick = {
                                     if (app.packageName != "neth.iecal.questphone.people_db" &&
                                         app.packageName != "neth.iecal.questphone.my_life" &&
-                                        app.packageName != "neth.iecal.questphone.calculator_vault" &&
                                         app.packageName != "neth.iecal.questphone.study_tracker" &&
                                         app.packageName != "neth.iecal.questphone.pluginstore" &&
                                         app.packageName != "neth.iecal.questphone.notes" &&

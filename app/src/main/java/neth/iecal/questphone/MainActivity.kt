@@ -487,14 +487,8 @@ class MainActivity : ComponentActivity() {
                         composable(RootRoute.MyLifeSettings.route) {
                             neth.iecal.questphone.app.screens.mylife.MyLifeSettingsScreen(navController)
                         }
-                        composable(RootRoute.CalculatorVault.route) {
-                            neth.iecal.questphone.app.screens.locker.CalculatorVaultScreen(navController)
-                        }
                         composable(RootRoute.AppLockerSettings.route) {
                             neth.iecal.questphone.app.screens.locker.AppLockerSettingsScreen(navController)
-                        }
-                        composable(RootRoute.AppVaultSettings.route) {
-                            neth.iecal.questphone.app.screens.locker.AppVaultSettingsScreen(navController)
                         }
                         composable(RootRoute.GameBoosterSettings.route) {
                             neth.iecal.questphone.app.screens.etc.GameBoosterSettingsScreen(navController)
