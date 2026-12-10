@@ -122,11 +122,11 @@ data class SimState(
 )
 
 val Float.marketLabel get() = when {
-    this >= 0.75f -> "🔥 Bull Run"
-    this >= 0.55f -> "📈 Bullish"
-    this >= 0.45f -> "➖ Neutral"
-    this >= 0.25f -> "📉 Bearish"
-    else          -> "❄️ Bear Crash"
+    this >= 0.75f -> "Bull Run"
+    this >= 0.55f -> "Bullish"
+    this >= 0.45f -> "Neutral"
+    this >= 0.25f -> "Bearish"
+    else          -> "Bear Crash"
 }
 val Float.tempColor get() = when {
     this >= 0.65f -> Color(0xFF2E7D32)
@@ -397,7 +397,7 @@ fun BankScreen(modifier: Modifier = Modifier, vm: BankViewModel = hiltViewModel(
         TabRow(selectedTabIndex = selectedTab,
             containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.primary) {
-            listOf("📊 Market", "💼 Portfolio", "🏦 Loan").forEachIndexed { i, label ->
+            listOf("Market", "Portfolio", "🏦 Loan").forEachIndexed { i, label ->
                 Tab(selected = selectedTab == i, onClick = { selectedTab = i },
                     text = { Text(label, fontSize = 12.sp,
                         fontWeight = if (selectedTab == i) FontWeight.Bold else FontWeight.Normal) })

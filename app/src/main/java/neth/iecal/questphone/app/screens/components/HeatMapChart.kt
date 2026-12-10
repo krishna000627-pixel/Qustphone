@@ -317,7 +317,7 @@ fun ContributionCell(
 
     // Placeholders that are not in the original map should be visually distinct
     val cellColor = if (day.isPlaceholder) {
-        Color(0xFF2A2A2A).copy(alpha = 0.3f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     } else {
         getContributionColor(contributionLevel)
     }
@@ -337,12 +337,12 @@ fun ContributionCell(
 fun getContributionColor(level: Int): Color {
     val cell = LocalCustomTheme.current.getExtraColorScheme().heatMapCells
     return when (level) {
-        0 -> Color(0xFF2A2A2A).copy(alpha = 0.5f) // No quests
+        0 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) // No quests
         1 -> cell.copy(alpha = 0.3f)
         2 -> cell.copy(alpha = 0.5f)
         3 -> cell.copy(alpha = 0.7f)
         4 -> cell // Max contribution
-        else -> Color(0xFF2A2A2A).copy(alpha = 0.5f)
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
     }
 }
 

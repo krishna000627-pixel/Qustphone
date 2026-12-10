@@ -155,7 +155,13 @@ fun HomeScreen(
             val rest = allSidePanelItems.filter { it.contentDesc !in savedOrder }
             front + rest
         }
-        ordered.filter { it.contentDesc !in hidden }
+        val visible = ordered.filter { it.contentDesc !in hidden }
+        if (savedOrder.isEmpty() && hidden.isEmpty()) {
+            val quickFive = setOf("Profile", "Ascension Hall", "Store", "Add Quest", "Settings")
+            visible.filter { it.contentDesc in quickFive }
+        } else {
+            visible.take(5)
+        }
     }
 
     var isAllQuestsDialogVisible by remember { mutableStateOf(false) }
@@ -195,7 +201,7 @@ fun HomeScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        containerColor = LocalCustomTheme.current.getRootColorScheme().surface,
+        containerColor = LocalCustomTheme.current.getRootColorScheme().background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
 
@@ -349,15 +355,17 @@ fun HomeScreen(
                         Spacer(Modifier.size(10.dp))
                         Text(
                             time,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Black,
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { viewModel.toggleTimeCLock() })
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
                         val homeLabels = LocalCustomTheme.current.labels
                         Text(
                             text = homeLabels.questsHeader,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(8.dp))
@@ -422,9 +430,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .scale(scaleAnim.value)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
-                                            .border(1.dp, dotColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(8.dp))
                                             .clickable(
                                                 onClick = {
                                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -433,7 +439,7 @@ fun HomeScreen(
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = ripple(bounded = true)
                                             )
-                                            .padding(vertical = 10.dp, horizontal = 12.dp)
+                                            .padding(vertical = 5.dp, horizontal = 2.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -575,15 +581,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Swipe hint icon
-                Icon(
-                    Icons.Default.KeyboardArrowUp,
-                    contentDescription = if (navController != null || LocalCustomTheme.current.docLink == null) "Swipe up" else "Click to read perks",
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .offset(y = swipeIconAnimation.dp)
-                        .padding(bottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() * 2)
-                )
+                // Swipe-up opens App Drawer; hold shortcuts to edit
             }
         }
     }

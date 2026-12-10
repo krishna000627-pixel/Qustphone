@@ -1,25 +1,29 @@
 package neth.iecal.questphone.app.screens.etc
 
-
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.UserRepository
 import javax.inject.Inject
 
@@ -69,6 +74,13 @@ class FocusTimerViewModel @Inject constructor(
         }
     }
 
+    fun selectPhase(newPhase: PomodoroPhase) {
+        timerJob?.cancel()
+        _isRunning.value = false
+        _phase.value = newPhase
+        _secondsLeft.value = totalSeconds()
+    }
+
     fun resetTimer() {
         timerJob?.cancel()
         _isRunning.value = false
@@ -94,30 +106,36 @@ class FocusTimerViewModel @Inject constructor(
     private fun onPhaseComplete() {
         _isRunning.value = false
         if (_phase.value == PomodoroPhase.WORK) {
-            // Award coins
             val reward = userRepository.userInfo.pomodoroCoinReward
             userRepository.addCoins(reward)
             _coinsEarned.value += reward
             _sessionCount.value++
-            // Log session to history (context injected via @ApplicationContext)
-            FocusSessionStore.save(appContext, FocusSession(
-                startMs = System.currentTimeMillis() - totalSeconds() * 1000L,
-                durationMs = totalSeconds() * 1000L,
-                coinsEarned = reward,
-                phase = "WORK"
-            ))
-            // Alternate work/break
+            FocusSessionStore.save(
+                appContext,
+                FocusSession(
+                    startMs = System.currentTimeMillis() - totalSeconds() * 1000L,
+                    durationMs = totalSeconds() * 1000L,
+                    coinsEarned = reward,
+                    phase = "WORK"
+                )
+            )
             _phase.value = if (_sessionCount.value % 4 == 0) PomodoroPhase.LONG_BREAK
-                           else PomodoroPhase.SHORT_BREAK
+            else PomodoroPhase.SHORT_BREAK
         } else {
             _phase.value = PomodoroPhase.WORK
         }
         resetTimer()
     }
 
-    fun skipPhase() { timerJob?.cancel(); onPhaseComplete() }
+    fun skipPhase() {
+        timerJob?.cancel()
+        onPhaseComplete()
+    }
 
-    override fun onCleared() { timerJob?.cancel(); super.onCleared() }
+    override fun onCleared() {
+        timerJob?.cancel()
+        super.onCleared()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,24 +149,31 @@ fun FocusTimerScreen(
     val isRunning by vm.isRunning.collectAsState()
     val sessionCount by vm.sessionCount.collectAsState()
     val coinsEarned by vm.coinsEarned.collectAsState()
+
+    val colors = MaterialTheme.colorScheme
+    val labels = LocalCustomTheme.current.labels
     val u = vm.userRepository.userInfo
 
+    var workMins by remember { mutableStateOf(u.pomodoroWorkMinutes) }
+    var breakMins by remember { mutableStateOf(u.pomodoroBreakMinutes) }
+    var coinReward by remember { mutableStateOf(u.pomodoroCoinReward) }
+
     val totalSecs = when (phase) {
-        PomodoroPhase.WORK -> u.pomodoroWorkMinutes * 60
-        PomodoroPhase.SHORT_BREAK -> u.pomodoroBreakMinutes * 60
-        PomodoroPhase.LONG_BREAK -> u.pomodoroBreakMinutes * 60 * 3
+        PomodoroPhase.WORK -> workMins * 60
+        PomodoroPhase.SHORT_BREAK -> breakMins * 60
+        PomodoroPhase.LONG_BREAK -> breakMins * 60 * 3
     }.coerceAtLeast(1)
 
-    val progress = secondsLeft.toFloat() / totalSecs
-    val animProgress by animateFloatAsState(progress, tween(500), label = "p")
+    val progress = (secondsLeft.toFloat() / totalSecs).coerceIn(0f, 1f)
+    val animProgress by animateFloatAsState(progress, tween(450), label = "focusProgress")
 
     val phaseColor = when (phase) {
-        PomodoroPhase.WORK -> Color(0xFFEF5350)
-        PomodoroPhase.SHORT_BREAK -> Color(0xFF4CAF50)
-        PomodoroPhase.LONG_BREAK -> Color(0xFF2196F3)
+        PomodoroPhase.WORK -> colors.primary
+        PomodoroPhase.SHORT_BREAK -> colors.tertiary
+        PomodoroPhase.LONG_BREAK -> colors.secondary
     }
     val phaseLabel = when (phase) {
-        PomodoroPhase.WORK -> "FOCUS"
+        PomodoroPhase.WORK -> "DEEP FOCUS"
         PomodoroPhase.SHORT_BREAK -> "SHORT BREAK"
         PomodoroPhase.LONG_BREAK -> "LONG BREAK"
     }
@@ -156,118 +181,314 @@ fun FocusTimerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Focus Timer", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Text("<", color = Color(0xFFFFFFFF), fontSize = 18.sp)
+                title = {
+                    Column {
+                        Text(
+                            text = labels.focus,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.onBackground
+                        )
+                        Text(
+                            text = "Session ${sessionCount + 1} · +$coinReward ${labels.currency.lowercase()} per cycle",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                navigationIcon = {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.onBackground
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = colors.background
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            // Session dots
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Phase selector pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.outline.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    PomodoroPhase.WORK to "Focus",
+                    PomodoroPhase.SHORT_BREAK to "Short Break",
+                    PomodoroPhase.LONG_BREAK to "Long Break"
+                ).forEach { (itemPhase, text) ->
+                    val selected = phase == itemPhase
+                    Surface(
+                        onClick = { vm.selectPhase(itemPhase) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) phaseColor else Color.Transparent,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) colors.onPrimary else colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Cycle progress dots
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 repeat(4) { i ->
+                    val filled = i < (sessionCount % 4)
                     Box(
-                        modifier = Modifier.size(10.dp).background(
-                            if (i < sessionCount % 4) phaseColor else Color(0xFF1A1A1A),
-                            CircleShape
-                        )
+                        modifier = Modifier
+                            .size(if (filled) 10.dp else 8.dp)
+                            .clip(CircleShape)
+                            .background(if (filled) phaseColor else colors.surfaceVariant)
+                            .border(
+                                width = 1.dp,
+                                color = if (filled) phaseColor else colors.outline.copy(alpha = 0.35f),
+                                shape = CircleShape
+                            )
                     )
                 }
             }
 
-            // Circular timer
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
-                Canvas(modifier = Modifier.size(260.dp)) {
-                    val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
-                    drawArc(Color(0xFF1A1A1A), 0f, 360f, false, style = stroke)
+            // Circular dial
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(250.dp)
+            ) {
+                val trackColor = colors.surfaceVariant
+                Canvas(modifier = Modifier.size(250.dp)) {
+                    val stroke = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
+                    drawArc(trackColor, 0f, 360f, false, style = stroke)
                     drawArc(phaseColor, -90f, animProgress * 360f, false, style = stroke)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "%02d:%02d".format(secondsLeft / 60, secondsLeft % 60),
-                        fontSize = 52.sp,
-                        fontWeight = FontWeight.Thin,
-                        color = Color(0xFFFFFFFF)
+                        fontSize = 54.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1).sp,
+                        color = colors.onBackground
                     )
-                    Text(phaseLabel, fontSize = 12.sp, color = phaseColor, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = phaseLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = phaseColor,
+                        letterSpacing = 1.6.sp
+                    )
+                    if (coinsEarned > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "+$coinsEarned ${labels.currency} earned today",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primary
+                        )
+                    }
                 }
             }
 
-            // Coins earned this session
-            if (coinsEarned > 0) {
-                Text("+$coinsEarned 🪙 earned today", fontSize = 13.sp, color = Color(0xFFFFAB40))
-            }
-
-            // Controls
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Primary controls
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 OutlinedButton(
                     onClick = { vm.resetTimer() },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                ) { Text("Reset") }
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.35f))
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Medium)
+                }
 
                 Button(
                     onClick = { vm.toggleTimer() },
-                    colors = ButtonDefaults.buttonColors(containerColor = phaseColor),
-                    modifier = Modifier.width(120.dp)
-                ) { Text(if (isRunning) "Pause" else "Start", fontWeight = FontWeight.Bold) }
+                    modifier = Modifier.weight(1.4f).height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = phaseColor,
+                        contentColor = colors.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = if (isRunning) "Pause" else "Start",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
 
                 OutlinedButton(
                     onClick = { vm.skipPhase() },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF888888))
-                ) { Text("Skip") }
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurfaceVariant),
+                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.35f))
+                ) {
+                    Text("Skip", fontWeight = FontWeight.Medium)
+                }
             }
 
-            // Settings row
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            // Adaptive Configuration Card
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.24f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text("Work", fontSize = 13.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.5f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { if (u.pomodoroWorkMinutes > 5) { u.pomodoroWorkMinutes -= 5; vm.resetTimer() } }) {
-                            Text("-", color = phaseColor)
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "TIMER CONFIGURATION",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FocusStepperRow(
+                        label = "Work Duration",
+                        valueText = "${workMins} min",
+                        accent = phaseColor,
+                        onDecrement = {
+                            if (workMins > 5) {
+                                workMins -= 5
+                                u.pomodoroWorkMinutes = workMins
+                                vm.userRepository.saveUserInfo()
+                                vm.resetTimer()
+                            }
+                        },
+                        onIncrement = {
+                            if (workMins < 90) {
+                                workMins += 5
+                                u.pomodoroWorkMinutes = workMins
+                                vm.userRepository.saveUserInfo()
+                                vm.resetTimer()
+                            }
                         }
-                        Text("${u.pomodoroWorkMinutes}m", fontSize = 14.sp, color = Color(0xFFFFFFFF), fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { if (u.pomodoroWorkMinutes < 60) { u.pomodoroWorkMinutes += 5; vm.resetTimer() } }) {
-                            Text("+", color = phaseColor)
+                    )
+                    HorizontalDivider(color = colors.outline.copy(alpha = 0.18f))
+                    FocusStepperRow(
+                        label = "Break Duration",
+                        valueText = "${breakMins} min",
+                        accent = phaseColor,
+                        onDecrement = {
+                            if (breakMins > 1) {
+                                breakMins -= 1
+                                u.pomodoroBreakMinutes = breakMins
+                                vm.userRepository.saveUserInfo()
+                                vm.resetTimer()
+                            }
+                        },
+                        onIncrement = {
+                            if (breakMins < 30) {
+                                breakMins += 1
+                                u.pomodoroBreakMinutes = breakMins
+                                vm.userRepository.saveUserInfo()
+                                vm.resetTimer()
+                            }
                         }
-                    }
+                    )
+                    HorizontalDivider(color = colors.outline.copy(alpha = 0.18f))
+                    FocusStepperRow(
+                        label = "${labels.currency} per Session",
+                        valueText = "$coinReward",
+                        accent = phaseColor,
+                        onDecrement = {
+                            if (coinReward >= 5) {
+                                coinReward -= 5
+                                u.pomodoroCoinReward = coinReward
+                                vm.userRepository.saveUserInfo()
+                            }
+                        },
+                        onIncrement = {
+                            coinReward += 5
+                            u.pomodoroCoinReward = coinReward
+                            vm.userRepository.saveUserInfo()
+                        }
+                    )
                 }
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text("Break", fontSize = 13.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.5f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { if (u.pomodoroBreakMinutes > 1) { u.pomodoroBreakMinutes -= 1; vm.resetTimer() } }) {
-                            Text("-", color = phaseColor)
-                        }
-                        Text("${u.pomodoroBreakMinutes}m", fontSize = 14.sp, color = Color(0xFFFFFFFF), fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { if (u.pomodoroBreakMinutes < 30) { u.pomodoroBreakMinutes += 1; vm.resetTimer() } }) {
-                            Text("+", color = phaseColor)
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text("Coins per session", fontSize = 13.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.5f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { if (u.pomodoroCoinReward > 0) u.pomodoroCoinReward -= 5 }) {
-                            Text("-", color = phaseColor)
-                        }
-                        Text("${u.pomodoroCoinReward} 🪙", fontSize = 14.sp, color = Color(0xFFFFFFFF), fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { u.pomodoroCoinReward += 5 }) {
-                            Text("+", color = phaseColor)
-                        }
-                    }
-                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusStepperRow(
+    label: String,
+    valueText: String,
+    accent: Color,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilledTonalIconButton(
+                onClick = onDecrement,
+                modifier = Modifier.size(32.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = colors.surfaceVariant,
+                    contentColor = accent
+                )
+            ) {
+                Text("-", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurface,
+                modifier = Modifier.widthIn(min = 52.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            FilledTonalIconButton(
+                onClick = onIncrement,
+                modifier = Modifier.size(32.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = colors.surfaceVariant,
+                    contentColor = accent
+                )
+            ) {
+                Text("+", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
         }
     }

@@ -15,9 +15,9 @@ import neth.iecal.questphone.app.theme.data.CustomColor
 class MedievalRpgTheme : BaseTheme {
     override val name: String = "Medieval RPG"
     override val price: Int = 0
-    override val description: String = "Obsidian stone, burnished gold, crimson seals, and dark citadel fantasy identity."
-    override val expandQuestsText: String = "Unroll All Scrolls"
-    override val isSerifDisplay: Boolean = true
+    override val description: String = "Obsidian stone, burnished gold, crimson seals, and crisp citadel contrast."
+    override val expandQuestsText: String = "View All Scrolls"
+    override val isSerifDisplay: Boolean = false
     override val useCitadelBanner: Boolean = true
 
     override val labels: ThemeLabels = ThemeLabels(
@@ -34,46 +34,46 @@ class MedievalRpgTheme : BaseTheme {
     )
 
     override fun getRootColorScheme(): ColorScheme = darkColorScheme(
-        primary = Color(0xFFD4A853),
-        onPrimary = Color(0xFF1A1205),
-        primaryContainer = Color(0xFF332612),
-        onPrimaryContainer = Color(0xFFF5DFB0),
-        secondary = Color(0xFFB53C3C),
-        onSecondary = Color(0xFFFFEDE8),
-        secondaryContainer = Color(0xFF381616),
+        primary = Color(0xFFE0B45A),
+        onPrimary = Color(0xFF171104),
+        primaryContainer = Color(0xFF2E2311),
+        onPrimaryContainer = Color(0xFFF7E4B9),
+        secondary = Color(0xFFC94A4A),
+        onSecondary = Color(0xFFFFF0EC),
+        secondaryContainer = Color(0xFF361515),
         onSecondaryContainer = Color(0xFFFFDAD6),
-        tertiary = Color(0xFF6B8E6E),
-        onTertiary = Color(0xFF0E1A10),
-        background = Color(0xFF0E0C0A),
-        onBackground = Color(0xFFF3EAD8),
-        surface = Color(0xFF181411),
-        onSurface = Color(0xFFF3EAD8),
-        surfaceVariant = Color(0xFF231D17),
-        onSurfaceVariant = Color(0xFFA69982),
-        outline = Color(0xFF4A3D2A),
-        error = Color(0xFFD9534F),
+        tertiary = Color(0xFF6DA67A),
+        onTertiary = Color(0xFF0C1A10),
+        background = Color(0xFF0B0A09),
+        onBackground = Color(0xFFF5EFE6),
+        surface = Color(0xFF151311),
+        onSurface = Color(0xFFF5EFE6),
+        surfaceVariant = Color(0xFF211E1A),
+        onSurfaceVariant = Color(0xFFB5AA9A),
+        outline = Color(0xFF473C2D),
+        error = Color(0xFFE05A55),
         onError = Color(0xFF1F0908)
     )
 
     override fun getExtraColorScheme(): CustomColor = CustomColor(
-        toolBoxContainer = Color(0xFF1B1612),
-        dialogText = Color(0xFFF3EAD8),
-        heatMapCells = Color(0xFFD4A853)
+        toolBoxContainer = Color(0xFF181512),
+        dialogText = Color(0xFFF5EFE6),
+        heatMapCells = Color(0xFFE0B45A)
     )
 
     @Composable
     override fun ThemeObjects(innerPadding: PaddingValues) {
-        // Subtle warm torchlight vignette at top-left so Home feels like an obsidian sanctum
+        // Subtle, clean obsidian top vignette without muddying the background or heatmap
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0x26D4A853),
-                        Color(0x0FB53C3C),
+                        Color(0x12E0B45A),
+                        Color(0x06C94A4A),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.18f, size.height * 0.14f),
-                    radius = size.maxDimension * 0.65f
+                    center = Offset(size.width * 0.2f, size.height * 0.1f),
+                    radius = size.maxDimension * 0.55f
                 )
             )
         }
