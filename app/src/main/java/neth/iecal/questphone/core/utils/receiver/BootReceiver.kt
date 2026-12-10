@@ -27,9 +27,6 @@ class BootReceiver : BroadcastReceiver() {
                 Log.d("BootReceiver", "Device booted or package replaced. Attempting to reschedule reminders...")
                 val scheduler = NotificationScheduler(it,questRepository)
                 scheduler.reloadAllReminders()
-                if (neth.iecal.questphone.core.utils.termux.TermuxIntegration.isBridgeEnabled(it)) {
-                    neth.iecal.questphone.core.utils.termux.TermuxIntegration.setBridgeEnabled(it, true)
-                }
             }
         }
     }

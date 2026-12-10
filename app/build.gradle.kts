@@ -17,8 +17,8 @@ android {
         applicationId = "neth.iecal.questphone"
         minSdk = 26
         targetSdk = 36
-        versionCode = 513
-        versionName = "513"
+        versionCode = 514
+        versionName = "514"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
