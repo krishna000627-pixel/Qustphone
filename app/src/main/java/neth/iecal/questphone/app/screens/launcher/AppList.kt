@@ -84,12 +84,8 @@ fun AppList(navController: NavController, viewModel: AppListViewModel) {
         )
     }
 
-    // Rename dialog with AI suggestion
+    // Rename dialog
     if (showRenameDialog) {
-        val scope = rememberCoroutineScope()
-        var isAiLoading by remember { mutableStateOf(false) }
-        var aiError by remember { mutableStateOf(false) }
-
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
             title = { Text("Rename App") },
@@ -107,48 +103,6 @@ fun AppList(navController: NavController, viewModel: AppListViewModel) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    val rpgMode = viewModel.userRepository.userInfo.rpgModeEnabled
-                    val personality = viewModel.userRepository.userInfo.kaiPersonality
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                isAiLoading = true
-                                aiError = false
-                                try {
-                                    val styleHint = when {
-                                        rpgMode -> "fantasy/RPG theme. Example: Notes→Tome, Maps→Cartographer, Camera→Vision Orb"
-                                        personality == "strict" -> "strict, no-nonsense, short"
-                                        personality == "rival" -> "competitive, edgy, cool"
-                                        personality == "philosopher" -> "stoic, ancient, wise"
-                                        personality == "anime" -> "dramatic anime style"
-                                        else -> "friendly, modern, creative"
-                                    }
-                                    val prompt = "App name: $longPressedName. Give it a $styleHint display name. Reply with the name ONLY. No explanation. No punctuation. Max 3 words."
-                                    val result = viewModel.gemmaRepository.quickChat(prompt)
-                                    val suggestion = result.getOrNull()
-                                        ?.replace(Regex("""["'*`]"""), "")
-                                        ?.trim()?.take(25) ?: ""
-                                    if (suggestion.isNotBlank() && !suggestion.contains("User") && !suggestion.contains("wants")) renameInput = suggestion
-                                    else aiError = true
-                                } catch (_: Exception) { aiError = true }
-                                isAiLoading = false
-                            }
-                        },
-                        enabled = !isAiLoading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (isAiLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Kai is thinking…")
-                        } else {
-                            Text("✨ Suggest name with Kai")
-                        }
-                    }
-                    if (aiError) {
-                        Text("Kai couldn't suggest a name. Type one manually.",
-                            fontSize = 11.sp, color = Color(0xFFE53935))
-                    }
                 }
             },
             confirmButton = {
