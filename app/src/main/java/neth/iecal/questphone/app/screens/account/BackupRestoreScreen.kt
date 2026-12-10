@@ -1,24 +1,19 @@
 package neth.iecal.questphone.app.screens.account
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,12 +22,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import neth.iecal.questphone.R
+import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
+import neth.iecal.questphone.app.screens.etc.SettingsSectionHeader
+import neth.iecal.questphone.app.screens.etc.SettingsTopBar
 import neth.iecal.questphone.app.screens.mylife.MyLifeAllData
 import neth.iecal.questphone.app.screens.mylife.MyLifeStorage
 import neth.iecal.questphone.app.screens.people.PeopleDatabase
@@ -86,9 +81,9 @@ class BackupRestoreViewModel @Inject constructor(
                     out.write(bytes)
                     out.flush()
                 } ?: throw Exception("Could not open output stream")
-                _status.value = "✅ Backup saved (${quests.size} quests)."
+                _status.value = "Backup saved (${quests.size} quests, profile, My Life, and People)."
             } catch (e: Exception) {
-                _status.value = "❌ Export failed: ${e.message}"
+                _status.value = "Export failed: ${e.message}"
             } finally {
                 _isWorking.value = false
             }
@@ -104,10 +99,8 @@ class BackupRestoreViewModel @Inject constructor(
                 } ?: throw Exception("Cannot read file")
                 val backup = json.decodeFromString<QuestPhoneBackup>(raw)
 
-                // Restore quests (merge: upsert all, existing ids are overwritten)
                 questRepository.upsertAll(backup.quests)
 
-                // Restore user info (keep current API key to avoid lock-out)
                 val restored = backup.userInfo.copy(
                     needsSync = true,
                     isAnonymous = userRepository.userInfo.isAnonymous
@@ -118,9 +111,9 @@ class BackupRestoreViewModel @Inject constructor(
                 MyLifeStorage.save(context, backup.myLife)
                 PeopleDatabase.save(context, backup.people)
                 val count = backup.quests.size
-                _status.value = "✅ Restored $count quests, profile, My Life & People."
+                _status.value = "Restored $count quests, profile, My Life, and People."
             } catch (e: Exception) {
-                _status.value = "❌ Restore failed: ${e.message}"
+                _status.value = "Restore failed: ${e.message}"
             } finally {
                 _isWorking.value = false
             }
@@ -135,6 +128,7 @@ fun BackupRestoreScreen(
     vm: BackupRestoreViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val status by vm.status.collectAsState()
     val isWorking by vm.isWorking.collectAsState()
 
@@ -150,94 +144,105 @@ fun BackupRestoreScreen(
     ) { uri -> uri?.let { vm.importBackup(context, it) } }
 
     Scaffold(
+        containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Backup & Restore", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            SettingsTopBar(
+                title = "Backup & Restore",
+                subtitle = "Local JSON export and import",
+                onBack = { navController.popBackStack() }
             )
         }
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                "Back up all your quests, profile, economy, and settings to a JSON file. Restore from any previous backup.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            SettingsSectionCard {
+                Text(
+                    "Back up all your quests, profile, economy, My Life data, and People records to a single JSON file, or restore from any previous backup.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
 
-            // Export card
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Export Backup", fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleSmall)
-                    Text("Saves quests + profile to a .json file in your chosen location.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(
-                        onClick = { exportLauncher.launch(defaultFileName) },
-                        enabled = !isWorking,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.baseline_info_24), null,
-                            Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Export to File")
-                    }
+            SettingsSectionHeader("Export")
+            SettingsSectionCard {
+                Text(
+                    "Export Backup",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface
+                )
+                Text(
+                    "Saves quests, profile, My Life, and People to a .json file in your chosen folder.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                Button(
+                    onClick = { exportLauncher.launch(defaultFileName) },
+                    enabled = !isWorking,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Export to File")
                 }
             }
 
-            // Import card
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Restore Backup", fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleSmall)
-                    Text("Merges quests from backup. Existing quests with the same ID are overwritten. Your API key is preserved.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(
-                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                        enabled = !isWorking,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.baseline_info_24), null,
-                            Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Restore from File")
-                    }
+            SettingsSectionHeader("Restore")
+            SettingsSectionCard {
+                Text(
+                    "Restore Backup",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface
+                )
+                Text(
+                    "Merges quests from a backup file. Existing quests with the same ID are overwritten while your current account mode is preserved.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                    enabled = !isWorking,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Restore from File")
                 }
             }
 
             if (isWorking) {
-                Row(Modifier.fillMaxWidth(), Arrangement.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Working…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            status?.let {
-                val isError = it.startsWith("❌")
-                Surface(
-                    color = if (isError) MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
                     Text(
-                        it, Modifier.padding(14.dp),
-                        color = if (isError) MaterialTheme.colorScheme.onErrorContainer
-                        else MaterialTheme.colorScheme.onPrimaryContainer
+                        "Processing backup...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
                     )
                 }
             }
+
+            status?.let { msg ->
+                val isError = msg.startsWith("Export failed") || msg.startsWith("Restore failed")
+                SettingsSectionCard(
+                    accentBorder = if (isError) colors.error.copy(alpha = 0.55f) else colors.primary.copy(alpha = 0.45f)
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isError) colors.error else colors.onSurface
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

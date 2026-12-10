@@ -6,9 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,14 +15,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
 import dagger.hilt.android.lifecycle.HiltViewModel
-import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.app.screens.soloLeveling.SoloLevelingStorage
-import neth.iecal.questphone.app.screens.soloLeveling.getHunterRank
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.rpg.AppRenameDefaults
 import javax.inject.Inject
@@ -99,9 +93,14 @@ class RpgSettingsViewModel @Inject constructor(
 
     fun resetTerms() {
         userRepository.userInfo.apply {
-            rpgTermQuest = "Mission"; rpgTermCoins = "Gold"; rpgTermLevel = "Power Level"
-            rpgTermStreak = "Discipline"; rpgTermXp = "Cultivation XP"
-            rpgTermAppDrawer = "Grimoire"; rpgTermSettings = "Sanctum"; rpgTermStore = "Emporium"
+            rpgTermQuest = "Mission"
+            rpgTermCoins = "Gold"
+            rpgTermLevel = "Power Level"
+            rpgTermStreak = "Discipline"
+            rpgTermXp = "Cultivation XP"
+            rpgTermAppDrawer = "Grimoire"
+            rpgTermSettings = "Sanctum"
+            rpgTermStore = "Emporium"
         }
         userRepository.saveUserInfo()
     }
@@ -110,157 +109,174 @@ class RpgSettingsViewModel @Inject constructor(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RpgSettingsScreen(navController: NavController, vm: RpgSettingsViewModel = hiltViewModel()) {
+    val colors = MaterialTheme.colorScheme
+
     Scaffold(
+        containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("⚔️ RPG Mode", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
-                }
+            SettingsTopBar(
+                title = "RPG Mode",
+                subtitle = "Terminology, app renames, and immersion",
+                onBack = { navController.popBackStack() }
             )
         }
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
         ) {
-
-            // ── Master toggle ─────────────────────────────────────────────
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("RPG Mode", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text("Renames UI labels to custom RPG terms. Off by default.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = vm.rpgEnabled, onCheckedChange = { vm.toggleRpgEnabled(it) })
-                        }
-                    }
+                SettingsSectionHeader("Core Mode")
+                SettingsSectionCard {
+                    SettingsToggleRow(
+                        title = "Enable RPG Mode",
+                        subtitle = "Renames UI labels to custom RPG terms across the launcher.",
+                        checked = vm.rpgEnabled,
+                        onCheckedChange = { vm.toggleRpgEnabled(it) }
+                    )
                 }
             }
 
-            // ── App Rename Style picker ───────────────────────────────────
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("App Rename Style", fontWeight = FontWeight.Bold)
-                        Text(
-                            "Rename apps across your entire launcher in one tap. Built from your device's app list — no AI needed.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                SettingsSectionHeader("App Rename Style")
+                SettingsSectionCard {
+                    Text(
+                        "Rename apps across your launcher in one tap using built-in presets.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+
+                    val styleInfo = mapOf(
+                        "rpg" to Triple(
+                            "RPG",
+                            Color(0xFFF59E0B),
+                            "Chrome -> Iron Browser, YouTube -> Bard's Stage, Notes -> Tome of Notes"
+                        ),
+                        "friendly" to Triple(
+                            "Friendly",
+                            Color(0xFF4CAF50),
+                            "Clean short labels. Chrome -> Chrome, YouTube -> YouTube, Maps -> Maps"
+                        ),
+                        "minimal" to Triple(
+                            "Minimal",
+                            Color(0xFF38BDF8),
+                            "Ultra short. Chrome -> Browser, YouTube -> Video, WhatsApp -> Chat"
                         )
+                    )
 
-                        // Style cards
-                        val styleInfo = mapOf(
-                            "rpg" to Triple("⚔️ RPG", Color(0xFFFF9800),
-                                "Chrome→Iron Browser, YouTube→Bard's Stage, Notes→Tome of Notes"),
-                            "friendly" to Triple("😊 Friendly", Color(0xFF4CAF50),
-                                "Clean short labels. Chrome→Chrome, YouTube→YouTube, Maps→Maps"),
-                            "minimal" to Triple("◻ Minimal", Color(0xFF2196F3),
-                                "Ultra short. Chrome→Browser, YouTube→Video, WhatsApp→Chat")
-                        )
-
-                        styleInfo.forEach { (style, info) ->
-                            val (label, color, preview) = info
-                            val isActive = vm.appliedStyle == style
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(
-                                        if (isActive) 2.dp else 0.5.dp,
-                                        if (isActive) color else MaterialTheme.colorScheme.outline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { if (!isActive) vm.applyRenameStyle(style, true) }
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(selected = isActive,
-                                    onClick = { if (!isActive) vm.applyRenameStyle(style, true) })
-                                Column(Modifier.weight(1f)) {
-                                    Text(label, fontWeight = FontWeight.SemiBold, color = color)
-                                    Text(preview, style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (isActive) {
-                                    TextButton(onClick = { vm.clearRenameStyle(style) }) {
-                                        Text("Clear", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-                                    }
-                                }
-                            }
-                        }
-
-                        // No rename option
+                    styleInfo.forEach { (style, info) ->
+                        val (label, color, preview) = info
+                        val isActive = vm.appliedStyle == style
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    if (vm.appliedStyle.isNotBlank()) vm.clearRenameStyle(vm.appliedStyle)
-                                    vm.toggleAppRename(false)
-                                }
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(
+                                    width = if (isActive) 1.5.dp else 1.dp,
+                                    color = if (isActive) color else colors.outline.copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { if (!isActive) vm.applyRenameStyle(style, true) }
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = vm.appliedStyle.isBlank(),
-                                onClick = {
-                                    if (vm.appliedStyle.isNotBlank()) vm.clearRenameStyle(vm.appliedStyle)
-                                    vm.toggleAppRename(false)
-                                })
-                            Column {
-                                Text("Real names", fontWeight = FontWeight.SemiBold)
-                                Text("Use original app names from the OS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            RadioButton(
+                                selected = isActive,
+                                onClick = { if (!isActive) vm.applyRenameStyle(style, true) }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.titleSmall, color = color)
+                                Text(preview, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            }
+                            if (isActive) {
+                                TextButton(onClick = { vm.clearRenameStyle(style) }) {
+                                    Text("Clear", fontSize = 11.sp, color = colors.error)
+                                }
                             }
                         }
-
-                        Text(
-                            "💡 Long-press any app in the drawer to rename it individually.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
                     }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(
+                                width = if (vm.appliedStyle.isBlank()) 1.5.dp else 1.dp,
+                                color = if (vm.appliedStyle.isBlank()) colors.primary else colors.outline.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                if (vm.appliedStyle.isNotBlank()) vm.clearRenameStyle(vm.appliedStyle)
+                                vm.toggleAppRename(false)
+                            }
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = vm.appliedStyle.isBlank(),
+                            onClick = {
+                                if (vm.appliedStyle.isNotBlank()) vm.clearRenameStyle(vm.appliedStyle)
+                                vm.toggleAppRename(false)
+                            }
+                        )
+                        Column {
+                            Text("Real Names", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                            Text(
+                                "Use original app names from Android",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Text(
+                        "Tip: Long-press any app in the drawer to rename it individually.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary
+                    )
                 }
             }
 
-            // ── UI Term customization ─────────────────────────────────────
             item {
                 AnimatedVisibility(visible = vm.rpgEnabled) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text("Custom UI Terms", fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { vm.resetTerms() }) { Text("Reset") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SettingsSectionHeader("Custom UI Terms")
+                            TextButton(onClick = { vm.resetTerms() }) { Text("Reset Defaults") }
                         }
-                        vm.termEntries.forEach { entry ->
-                            var value by remember { mutableStateOf(entry.getter(vm.userRepository)) }
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(entry.label, style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                                        Text("was: ${entry.defaultTerm.lowercase()}", fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(0.35f))
-                                        OutlinedTextField(
-                                            value = value,
-                                            onValueChange = {
-                                                value = it
-                                                if (it.isNotBlank()) entry.setter(vm.userRepository, it)
-                                            },
-                                            singleLine = true,
-                                            modifier = Modifier.weight(0.65f),
-                                            placeholder = { Text(entry.defaultTerm) }
-                                        )
-                                    }
+                        SettingsSectionCard {
+                            vm.termEntries.forEachIndexed { idx, entry ->
+                                var value by remember { mutableStateOf(entry.getter(vm.userRepository)) }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "${entry.label} (default: ${entry.defaultTerm})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                    OutlinedTextField(
+                                        value = value,
+                                        onValueChange = {
+                                            value = it
+                                            if (it.isNotBlank()) entry.setter(vm.userRepository, it)
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        placeholder = { Text(entry.defaultTerm) }
+                                    )
+                                }
+                                if (idx < vm.termEntries.lastIndex) {
+                                    HorizontalDivider(color = colors.outline.copy(alpha = 0.14f))
                                 }
                             }
                         }
@@ -268,89 +284,58 @@ fun RpgSettingsScreen(navController: NavController, vm: RpgSettingsViewModel = h
                 }
             }
 
-
-            // ── Device Wallpaper Bridge ───────────────────────────────────
             item {
                 var useWallpaper by remember {
                     mutableStateOf(vm.userRepository.userInfo.useDeviceWallpaper)
                 }
-                Card(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.padding(16.dp).fillMaxWidth(),
-                        Arrangement.SpaceBetween,
-                        Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "🖼 Use Device Wallpaper",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                            Text(
-                                "Show your phone's wallpaper behind the app UI on all screens.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                SettingsSectionHeader("Visual Bridge")
+                SettingsSectionCard {
+                    SettingsToggleRow(
+                        title = "Use Device Wallpaper",
+                        subtitle = "Show your phone's wallpaper behind the launcher UI.",
+                        checked = useWallpaper,
+                        onCheckedChange = {
+                            useWallpaper = it
+                            vm.userRepository.userInfo.useDeviceWallpaper = it
+                            vm.userRepository.saveUserInfo()
+                            val ctx2 = navController.context
+                            ctx2.getSharedPreferences("user_info", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("useDeviceWallpaper", it).apply()
                         }
-                        Switch(
-                            checked = useWallpaper,
+                    )
+                }
+            }
+
+            item {
+                var slEnabled by remember { mutableStateOf(SoloLevelingStorage.isEnabled(navController.context)) }
+                var gateEnabled by remember { mutableStateOf(SoloLevelingStorage.isGateWarningEnabled(navController.context)) }
+                SettingsSectionHeader("Solo Leveling Mode")
+                SettingsSectionCard {
+                    SettingsToggleRow(
+                        title = "Solo Leveling Mode",
+                        subtitle = "Transform the launcher into a Solo Leveling IRL progression system.",
+                        checked = slEnabled,
+                        onCheckedChange = {
+                            slEnabled = it
+                            SoloLevelingStorage.setEnabled(navController.context, it)
+                            vm.userRepository.userInfo.soloLevelingMode = it
+                            vm.userRepository.saveUserInfo()
+                        }
+                    )
+                    if (slEnabled) {
+                        HorizontalDivider(color = colors.outline.copy(alpha = 0.14f))
+                        SettingsToggleRow(
+                            title = "Gate Warnings",
+                            subtitle = "Show a warning prompt before opening distraction apps.",
+                            checked = gateEnabled,
                             onCheckedChange = {
-                                useWallpaper = it
-                                vm.userRepository.userInfo.useDeviceWallpaper = it
-                                vm.userRepository.saveUserInfo()
-                                // Save to raw prefs so MainActivity can read before DI is ready
-                                val ctx2 = navController.context
-                                ctx2.getSharedPreferences("user_info", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("useDeviceWallpaper", it).apply()
-                                // Restart app manually for wallpaper change to take effect
+                                gateEnabled = it
+                                SoloLevelingStorage.setGateWarningEnabled(navController.context, it)
                             }
                         )
                     }
                 }
             }
-
-
-
-
-            item {
-                var slEnabled by remember { mutableStateOf(SoloLevelingStorage.isEnabled(navController.context)) }
-                var gateEnabled by remember { mutableStateOf(SoloLevelingStorage.isGateWarningEnabled(navController.context)) }
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("⚔️ Solo Leveling Mode", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("Transform the launcher into a Solo Leveling IRL experience.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = slEnabled, onCheckedChange = {
-                                slEnabled = it
-                                SoloLevelingStorage.setEnabled(navController.context, it)
-                                vm.userRepository.userInfo.soloLevelingMode = it
-                                vm.userRepository.saveUserInfo()
-                            })
-                        }
-                        if (slEnabled) {
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("🚪 Gate Warnings", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("Show warning before opening distraction apps",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Switch(checked = gateEnabled, onCheckedChange = {
-                                    gateEnabled = it
-                                    SoloLevelingStorage.setGateWarningEnabled(navController.context, it)
-                                })
-                            }
-                        }
-                    }
-                }
-            }
-
-
-            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }

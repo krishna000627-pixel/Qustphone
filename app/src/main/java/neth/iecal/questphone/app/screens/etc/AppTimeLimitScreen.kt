@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,11 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -31,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import neth.iecal.questphone.R
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.utils.UsageStatsHelper
 import java.time.LocalDate
@@ -95,6 +89,7 @@ fun AppTimeLimitScreen(
     vm: AppTimeLimitViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val apps by vm.appUsage.collectAsState()
     var editingPkg by remember { mutableStateOf<String?>(null) }
     var limitInput by remember { mutableStateOf("") }
@@ -104,20 +99,26 @@ fun AppTimeLimitScreen(
     if (editingPkg != null) {
         AlertDialog(
             onDismissRequest = { editingPkg = null },
-            title = { Text("Set Daily Limit") },
+            title = { Text("Set Daily Limit", style = MaterialTheme.typography.titleMedium) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter limit in minutes (0 = no limit)")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Enter daily cap in minutes (0 removes the limit).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
                     OutlinedTextField(
                         value = limitInput,
                         onValueChange = { limitInput = it.filter(Char::isDigit) },
                         label = { Text("Minutes") },
-                        singleLine = true
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     val mins = limitInput.toIntOrNull() ?: 0
                     vm.setLimit(context, editingPkg!!, mins)
                     editingPkg = null
@@ -130,74 +131,100 @@ fun AppTimeLimitScreen(
     }
 
     Scaffold(
+        containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("App Time Limits", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            SettingsTopBar(
+                title = "App Time Limits",
+                subtitle = "Daily usage caps per app",
+                onBack = { navController.popBackStack() }
             )
         }
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
         ) {
             item {
-                Text(
-                    "Set a daily usage cap per app. Once the limit is hit, the app is blocked for the rest of the day.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-            }
-            items(apps, key = { it.packageName }) { entry ->
-                val pm = context.packageManager
-                val icon = remember(entry.packageName) {
-                    try { pm.getApplicationIcon(entry.packageName).toBitmap().asImageBitmap() }
-                    catch (_: Exception) { null }
-                }
-                val usedMin = TimeUnit.MILLISECONDS.toMinutes(entry.usedMs)
-                val overLimit = entry.limitMinutes > 0 && usedMin >= entry.limitMinutes
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (overLimit)
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-                        else MaterialTheme.colorScheme.surfaceVariant
+                SettingsSectionCard {
+                    Text(
+                        "Set a daily usage cap per app. Once the limit is reached, the app stays blocked for the rest of the day.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
                     )
-                ) {
-                    Row(
-                        Modifier.padding(14.dp).fillMaxWidth(),
-                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically
+                }
+            }
+
+            if (apps.isEmpty()) {
+                item {
+                    SettingsEmptyState(
+                        title = "No usage recorded today",
+                        subtitle = "Apps used for more than 1 minute today will appear here."
+                    )
+                }
+            } else {
+                item { SettingsSectionHeader("Today's Active Apps (${apps.size})") }
+                items(apps, key = { it.packageName }) { entry ->
+                    val pm = context.packageManager
+                    val icon = remember(entry.packageName) {
+                        try { pm.getApplicationIcon(entry.packageName).toBitmap().asImageBitmap() }
+                        catch (_: Exception) { null }
+                    }
+                    val usedMin = TimeUnit.MILLISECONDS.toMinutes(entry.usedMs)
+                    val overLimit = entry.limitMinutes > 0 && usedMin >= entry.limitMinutes
+
+                    SettingsSectionCard(
+                        accentBorder = if (overLimit) colors.error.copy(alpha = 0.55f) else null
                     ) {
-                        if (icon != null) {
-                            Image(icon, null,
-                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.appLabel, fontWeight = FontWeight.Medium)
-                            Text(
-                                "Used: ${usedMin}m" +
-                                        if (entry.limitMinutes > 0) " / ${entry.limitMinutes}m limit" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (overLimit) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        TextButton(onClick = {
-                            limitInput = entry.limitMinutes.takeIf { it > 0 }?.toString() ?: ""
-                            editingPkg = entry.packageName
-                        }) {
-                            Text(if (entry.limitMinutes > 0) "Edit" else "Set Limit")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon,
+                                    contentDescription = entry.appLabel,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = entry.appLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = "Used ${usedMin}m" +
+                                        if (entry.limitMinutes > 0) " / ${entry.limitMinutes}m limit" else " · No limit",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (overLimit) colors.error else colors.onSurfaceVariant
+                                )
+                            }
+                            if (overLimit) {
+                                SettingsBadge(text = "Reached", color = colors.error)
+                            }
+                            TextButton(onClick = {
+                                limitInput = entry.limitMinutes.takeIf { it > 0 }?.toString() ?: ""
+                                editingPkg = entry.packageName
+                            }) {
+                                Text(
+                                    text = if (entry.limitMinutes > 0) "Edit" else "Set",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
             }
-            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }

@@ -2,12 +2,8 @@ package neth.iecal.questphone.app.screens.etc
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,12 +11,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -35,13 +28,13 @@ class QuestNotificationsViewModel @Inject constructor(
     val userRepository: UserRepository
 ) : ViewModel()
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuestNotificationsScreen(
     navController: NavController,
     vm: QuestNotificationsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val u = vm.userRepository.userInfo
 
     var briefingEnabled by remember { mutableStateOf(u.dailyBriefingEnabled) }
@@ -59,45 +52,62 @@ fun QuestNotificationsScreen(
     }
 
     Scaffold(
+        containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Notifications", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { save(); navController.popBackStack() }) {
-                        Text("<", color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp)
-                    }
-                },
+            SettingsTopBar(
+                title = "Quest Notifications",
+                subtitle = "Briefings, reminders & streak alerts",
+                onBack = { save(); navController.popBackStack() },
                 actions = {
-                    TextButton(onClick = { save() }) { Text("Save", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                    TextButton(onClick = { save(); navController.popBackStack() }) {
+                        Text("Save", color = colors.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
             )
-        },
-        containerColor = MaterialTheme.colorScheme.background
+        }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 48.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 12.dp)
         ) {
             item {
-                NotifToggleCard(
-                    title = "Kai Daily Briefing",
-                    subtitle = "Morning summary of today's quests + motivation from Kai",
-                    enabled = briefingEnabled,
-                    onToggle = { briefingEnabled = it }
-                ) {
+                SettingsSectionHeader("Daily Alerts")
+                SettingsSectionCard {
+                    SettingsToggleRow(
+                        title = "Morning Daily Briefing",
+                        subtitle = "Morning summary of today's quests and active streak",
+                        checked = briefingEnabled,
+                        onCheckedChange = { briefingEnabled = it }
+                    )
                     if (briefingEnabled) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text("Briefing time", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { if (briefingHour > 5) briefingHour-- }) {
-                                    Text("-", color = MaterialTheme.colorScheme.primary)
-                                }
-                                Text("%02d:00".format(briefingHour), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                                TextButton(onClick = { if (briefingHour < 11) briefingHour++ }) {
-                                    Text("+", color = MaterialTheme.colorScheme.primary)
-                                }
+                        HorizontalDivider(color = colors.outline.copy(alpha = 0.2f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Briefing Hour", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = { if (briefingHour > 5) briefingHour-- },
+                                    modifier = Modifier.size(32.dp)
+                                ) { Text("-", fontWeight = FontWeight.Bold) }
+                                Text(
+                                    text = "%02d:00".format(briefingHour),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.onSurface
+                                )
+                                FilledTonalIconButton(
+                                    onClick = { if (briefingHour < 11) briefingHour++ },
+                                    modifier = Modifier.size(32.dp)
+                                ) { Text("+", fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
@@ -105,65 +115,37 @@ fun QuestNotificationsScreen(
             }
 
             item {
-                NotifToggleCard(
-                    title = "Quest Reminders",
-                    subtitle = "Get notified when a quest's time window opens",
-                    enabled = questReminder,
-                    onToggle = { questReminder = it }
-                )
-            }
-
-            item {
-                NotifToggleCard(
-                    title = "Streak Warning",
-                    subtitle = "Reminded at 9:00 PM if you haven't completed today's quests",
-                    enabled = streakWarning,
-                    onToggle = { streakWarning = it }
-                )
+                SettingsSectionCard {
+                    SettingsToggleRow(
+                        title = "Quest Reminders",
+                        subtitle = "Notify when a scheduled quest window opens",
+                        checked = questReminder,
+                        onCheckedChange = { questReminder = it }
+                    )
+                    HorizontalDivider(color = colors.outline.copy(alpha = 0.2f))
+                    SettingsToggleRow(
+                        title = "Streak Warning",
+                        subtitle = "Remind at 9:00 PM if today's quests are still incomplete",
+                        checked = streakWarning,
+                        onCheckedChange = { streakWarning = it }
+                    )
+                }
             }
 
             item {
                 Button(
                     onClick = { sendTestNotification(context) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    )
                 ) {
-                    Text("Send test notification", color = MaterialTheme.colorScheme.onPrimary)
+                    Text("Send Test Notification", fontWeight = FontWeight.Bold)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NotifToggleCard(
-    title: String,
-    subtitle: String,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    extra: @Composable ColumnScope.() -> Unit = {}
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-                Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
-            }
-            Switch(
-                checked = enabled,
-                onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary
-                )
-            )
-        }
-        extra()
     }
 }
 
@@ -188,7 +170,7 @@ fun sendTestNotification(context: Context) {
     val notif = NotificationCompat.Builder(context, NOTIF_CHANNEL_QUESTS)
         .setSmallIcon(android.R.drawable.ic_popup_reminder)
         .setContentTitle("QuestPhone")
-        .setContentText("Notifications are working! Your quests await. 🎯")
+        .setContentText("Notifications are working. Your quests await.")
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setAutoCancel(true)
         .build()
