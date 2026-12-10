@@ -354,7 +354,12 @@ fun HomeScreen(
                             modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { viewModel.toggleTimeCLock() })
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text("Today's Quests", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
+                        val homeLabels = LocalCustomTheme.current.labels
+                        Text(
+                            text = homeLabels.questsHeader,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Spacer(Modifier.height(8.dp))
 
                         if (questList.isEmpty()) {
@@ -363,9 +368,9 @@ fun HomeScreen(
                                 modifier = Modifier.padding(top = 4.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Add, "Add Quests", modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Default.Add, homeLabels.addQuest, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.size(6.dp))
-                                    Text("Add Quests", fontWeight = FontWeight.Light, fontSize = 20.sp)
+                                    Text(homeLabels.addQuest, fontWeight = FontWeight.Medium, fontSize = 18.sp)
                                 }
                             }
                         }
@@ -417,7 +422,9 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .scale(scaleAnim.value)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                                            .border(1.dp, dotColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                                             .clickable(
                                                 onClick = {
                                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -426,7 +433,7 @@ fun HomeScreen(
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = ripple(bounded = true)
                                             )
-                                            .padding(vertical = 4.dp, horizontal = 2.dp)
+                                            .padding(vertical = 10.dp, horizontal = 12.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier

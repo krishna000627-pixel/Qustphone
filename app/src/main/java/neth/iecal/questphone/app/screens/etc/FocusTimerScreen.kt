@@ -162,10 +162,10 @@ fun FocusTimerScreen(
                         Text("<", color = Color(0xFFFFFFFF), fontSize = 18.sp)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF000000))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
-        containerColor = Color(0xFF000000)
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -231,7 +231,7 @@ fun FocusTimerScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                HorizontalDivider(color = Color(0xFF1A1A1A))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Text("Work", fontSize = 13.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.5f))
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -161,11 +161,11 @@ fun ProductivityScoreScreen(navController: NavController, vm: ProductivityScoreV
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF000000)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 windowInsets = WindowInsets(0)
             )
         },
-        containerColor = Color(0xFF000000),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0)
     ) { padding ->
         LazyColumn(
@@ -187,7 +187,7 @@ fun ProductivityScoreScreen(navController: NavController, vm: ProductivityScoreV
                 Box(
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF0A0A1E))
+                        .background(MaterialTheme.colorScheme.surface)
                         .border(1.dp, gradeColor.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
                 ) {
                     Column(
@@ -222,7 +222,7 @@ fun ProductivityScoreScreen(navController: NavController, vm: ProductivityScoreV
                 Box(
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF000000))
+                        .background(MaterialTheme.colorScheme.background)
                         .border(1.dp, Color(0xFF222244), RoundedCornerShape(16.dp))
                 ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -241,7 +241,7 @@ fun ProductivityScoreScreen(navController: NavController, vm: ProductivityScoreV
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, Color(0xFF1A1A1A), RoundedCornerShape(16.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("How it's calculated", fontWeight = FontWeight.SemiBold,
@@ -273,7 +273,7 @@ private fun ScoreBar(label: String, value: Int, max: Int, color: Color) {
             progress = { value.toFloat() / max },
             Modifier.fillMaxWidth().height(8.dp),
             color = color,
-            trackColor = Color(0xFF1A1A2A),
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round
         )
     }

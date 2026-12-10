@@ -5,6 +5,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import neth.iecal.questphone.R
+import neth.iecal.questphone.app.theme.customThemes.BaseTheme
 
 val defaultTypography = Typography()
 
@@ -16,10 +17,8 @@ val InterFont = FontFamily(
 )
 
 val JetBrainMono = FontFamily(
-    Font (R.font.jetbrains_mono_extra_light, FontWeight.ExtraLight)
+    Font(R.font.jetbrains_mono_extra_light, FontWeight.ExtraLight)
 )
-
-
 
 val customTypography = Typography(
     displayLarge = defaultTypography.displayLarge.copy(fontFamily = InterFont),
@@ -38,3 +37,30 @@ val customTypography = Typography(
     labelMedium = defaultTypography.labelMedium.copy(fontFamily = InterFont),
     labelSmall = defaultTypography.labelSmall.copy(fontFamily = InterFont),
 )
+
+fun typographyForTheme(customTheme: BaseTheme): Typography {
+    val displayFamily = when {
+        customTheme.isSerifDisplay -> FontFamily.Serif
+        customTheme.isMonoDisplay -> JetBrainMono
+        else -> InterFont
+    }
+    val labelFamily = if (customTheme.isMonoDisplay) JetBrainMono else InterFont
+
+    return Typography(
+        displayLarge = defaultTypography.displayLarge.copy(fontFamily = displayFamily),
+        displayMedium = defaultTypography.displayMedium.copy(fontFamily = displayFamily),
+        displaySmall = defaultTypography.displaySmall.copy(fontFamily = displayFamily),
+        headlineLarge = defaultTypography.headlineLarge.copy(fontFamily = displayFamily, fontWeight = FontWeight.Black),
+        headlineMedium = defaultTypography.headlineMedium.copy(fontFamily = displayFamily, fontWeight = FontWeight.Bold),
+        headlineSmall = defaultTypography.headlineSmall.copy(fontFamily = displayFamily, fontWeight = FontWeight.Bold),
+        titleLarge = defaultTypography.titleLarge.copy(fontFamily = displayFamily, fontWeight = FontWeight.Bold),
+        titleMedium = defaultTypography.titleMedium.copy(fontFamily = displayFamily, fontWeight = FontWeight.SemiBold),
+        titleSmall = defaultTypography.titleSmall.copy(fontFamily = displayFamily, fontWeight = FontWeight.SemiBold),
+        bodyLarge = defaultTypography.bodyLarge.copy(fontFamily = InterFont),
+        bodyMedium = defaultTypography.bodyMedium.copy(fontFamily = InterFont),
+        bodySmall = defaultTypography.bodySmall.copy(fontFamily = InterFont),
+        labelLarge = defaultTypography.labelLarge.copy(fontFamily = labelFamily),
+        labelMedium = defaultTypography.labelMedium.copy(fontFamily = labelFamily),
+        labelSmall = defaultTypography.labelSmall.copy(fontFamily = labelFamily),
+    )
+}

@@ -413,7 +413,7 @@ fun JsonQuestConverterScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF080E08))
+                        .background(MaterialTheme.colorScheme.background)
                         .border(1.dp, Color(0xFF1E3A1E), RoundedCornerShape(14.dp))
                 ) {
                     // Collapsible header
@@ -472,7 +472,7 @@ fun JsonQuestConverterScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF0D1A0D))
+                                    .background(MaterialTheme.colorScheme.surface)
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -503,7 +503,7 @@ fun JsonQuestConverterScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF0A0A14))
+                        .background(MaterialTheme.colorScheme.surface)
                         .border(1.dp, Color(0xFF1E1E3A), RoundedCornerShape(14.dp))
                 ) {
                     Row(
@@ -583,7 +583,7 @@ fun JsonQuestConverterScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF080810))
+                                    .background(MaterialTheme.colorScheme.background)
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -616,7 +616,7 @@ fun JsonQuestConverterScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF080810))
+                        .background(MaterialTheme.colorScheme.background)
                         .border(1.dp, Color(0xFF1A1A3A), RoundedCornerShape(14.dp))
                 ) {
                     Text(
@@ -750,11 +750,11 @@ OUTPUT FORMAT EXAMPLE:
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF1A1A2A)) // fixed dark pill — this row sits inside the always-dark Copy Templates box
+                                    .background(MaterialTheme.colorScheme.surface) // fixed dark pill — this row sits inside the always-dark Copy Templates box
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                        HorizontalDivider(color = Color(0xFF111122), thickness = 0.5.dp)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), thickness = 0.5.dp)
                     }
 
                     // Load template into editor button
@@ -958,8 +958,8 @@ private fun CodeBlock(code: String, label: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF060810))
-                .border(1.dp, Color(0xFF1A1A2A), RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.background)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
                 .padding(12.dp)
         ) {
             Text(
@@ -979,7 +979,7 @@ private fun FieldRow(field: String, type: String, default: String, description: 
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF0D0D16))
+            .background(MaterialTheme.colorScheme.surface)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {

@@ -19,9 +19,22 @@ import neth.iecal.questphone.app.theme.data.CustomColor
 // ═══════════════════════════════════════════════════════════════════════
 class CelestialTheme : BaseTheme {
     override val name = "Celestial"
-    override val description = "Light beyond the stars ✨"
-    override val expandQuestsText = "✦ ✦ ✦ ✦ ✦"
+    override val description = "Astral parchment, violet constellations, and serene focus"
+    override val expandQuestsText = "View All Constellations"
     override val price = 60
+    override val isSerifDisplay = true
+    override val labels = ThemeLabels(
+        customize = "Starforge",
+        ascension = "Astral Spire",
+        store = "Starlight Bazaar",
+        addQuest = "Chart Quest",
+        profile = "Stargazer",
+        analytics = "Star Charts",
+        focus = "Astral Focus",
+        settings = "Observatory",
+        questsHeader = "Active Constellations",
+        currency = "Stardust"
+    )
 
     override fun getRootColorScheme(): ColorScheme = lightColorScheme(
         primary        = Color(0xFF7C3AED),
@@ -99,9 +112,21 @@ private fun CelestialSparkles() {
 // ═══════════════════════════════════════════════════════════════════════
 class SunriseTheme : BaseTheme {
     override val name = "Sunrise"
-    override val description = "Every morning is a new quest 🌄"
-    override val expandQuestsText = "· · · · · · ·"
+    override val description = "Warm amber horizon, coral rays, and crisp morning clarity"
+    override val expandQuestsText = "View All Dawn Quests"
     override val price = 55
+    override val labels = ThemeLabels(
+        customize = "Dawn Studio",
+        ascension = "Summit",
+        store = "Daybreak Market",
+        addQuest = "New Dawn Quest",
+        profile = "Trailblazer",
+        analytics = "Daily Horizon",
+        focus = "Morning Focus",
+        settings = "Camp Settings",
+        questsHeader = "Dawn Quests",
+        currency = "Sunbeams"
+    )
 
     override fun getRootColorScheme(): ColorScheme = lightColorScheme(
         primary        = Color(0xFFFF6B35),
@@ -190,9 +215,21 @@ private fun SunriseRays() {
 // ═══════════════════════════════════════════════════════════════════════
 class ArcticTheme : BaseTheme {
     override val name = "Arctic"
-    override val description = "Cold focus, sharp mind 🧊"
-    override val expandQuestsText = "❄ ❄ ❄ ❄ ❄"
+    override val description = "Glacial clarity, crisp cyan accents, and zero-noise discipline"
+    override val expandQuestsText = "View All Expeditions"
     override val price = 55
+    override val labels = ThemeLabels(
+        customize = "Glacier Kit",
+        ascension = "Frost Peak",
+        store = "Outpost Supply",
+        addQuest = "Log Expedition",
+        profile = "Explorer",
+        analytics = "Field Telemetry",
+        focus = "Cold Focus",
+        settings = "Outpost Config",
+        questsHeader = "Active Expeditions",
+        currency = "Crystals"
+    )
 
     override fun getRootColorScheme(): ColorScheme = lightColorScheme(
         primary        = Color(0xFF0284C7),
@@ -269,9 +306,21 @@ private fun ArcticSnow() {
 // ═══════════════════════════════════════════════════════════════════════
 class GardenTheme : BaseTheme {
     override val name = "Garden"
-    override val description = "Grow every day 🌿"
-    override val expandQuestsText = "🌿 🌿 🌿 🌿"
+    override val description = "Botanical mint surfaces, living greens, and steady daily growth"
+    override val expandQuestsText = "View All Seeds"
     override val price = 50
+    override val labels = ThemeLabels(
+        customize = "Greenhouse",
+        ascension = "Canopy",
+        store = "Seed Market",
+        addQuest = "Plant Quest",
+        profile = "Keeper",
+        analytics = "Growth Log",
+        focus = "Deep Root",
+        settings = "Garden Tools",
+        questsHeader = "Growing Today",
+        currency = "Leaves"
+    )
 
     override fun getRootColorScheme(): ColorScheme = lightColorScheme(
         primary        = Color(0xFF16A34A),
@@ -349,9 +398,21 @@ private fun GardenLeaves() {
 // ═══════════════════════════════════════════════════════════════════════
 class CandyTheme : BaseTheme {
     override val name = "Candy"
-    override val description = "Life is sweet 🍬"
-    override val expandQuestsText = "🍬 🍭 🍬 🍭 🍬"
+    override val description = "Playful pastel palette, magenta highlights, and bright momentum"
+    override val expandQuestsText = "View All Quests"
     override val price = 50
+    override val labels = ThemeLabels(
+        customize = "Style Studio",
+        ascension = "Arcade Hall",
+        store = "Sweet Shop",
+        addQuest = "Add Quest",
+        profile = "Player",
+        analytics = "Scoreboard",
+        focus = "Sprint Timer",
+        settings = "Controls",
+        questsHeader = "Today's Quests",
+        currency = "Tokens"
+    )
 
     override fun getRootColorScheme(): ColorScheme = lightColorScheme(
         primary        = Color(0xFFDB2777),

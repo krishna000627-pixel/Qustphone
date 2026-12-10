@@ -1,5 +1,6 @@
 package neth.iecal.questphone.app.screens.etc
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,26 +10,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.navigation.NavController
+import neth.iecal.questphone.R
 import neth.iecal.questphone.app.navigation.RootRoute
+import neth.iecal.questphone.app.theme.LocalCustomTheme
 
 private data class StatsEntry(
-    val emoji: String,
+    @DrawableRes val iconRes: Int,
     val title: String,
     val subtitle: String,
-    val gradientStart: Color,
-    val gradientEnd: Color,
     val accentColor: Color,
     val route: String
 )
@@ -36,28 +36,46 @@ private data class StatsEntry(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsHubScreen(navController: NavController) {
+    val customTheme = LocalCustomTheme.current
+    val labels = customTheme.labels
+    val colors = MaterialTheme.colorScheme
 
     val entries = listOf(
-        StatsEntry("⚔️", "Ascension Hall",
-            "Battle power · study · arena · all stats",
-            Color(0xFF0A0A2E), MaterialTheme.colorScheme.surface,
-            Color(0xFF5C6BC0), RootRoute.AscensionHall.route),
-        StatsEntry("📱", "Screen Time",
-            "Daily app usage · 7-day trend · top apps",
-            Color(0xFF0A1020), Color(0xFF0D1830),
-            Color(0xFF2196F3), RootRoute.ShowScreentimeStats.route),
-        StatsEntry("⏱", "Focus Sessions",
-            "Pomodoro history · coins per session",
-            Color(0xFF0A1A10), Color(0xFF0D2A18),
-            Color(0xFF4CAF50), RootRoute.FocusSessionHistory.route),
-        StatsEntry("🪙", "Coin Log",
-            "Every earn & spend event with reasons",
-            MaterialTheme.colorScheme.surface, Color(0xFF2A1A00),
-            Color(0xFFFFD700), RootRoute.CoinTransactionLog.route),
-        StatsEntry("💾", "Backup & Restore",
-            "Export/import all data as JSON",
-            Color(0xFF001A1A), Color(0xFF002828),
-            Color(0xFF00BCD4), RootRoute.BackupRestore.route),
+        StatsEntry(
+            iconRes = R.drawable.ic_qp_ascension,
+            title = labels.ascension,
+            subtitle = "Battle power, study mastery, arena & realm rank",
+            accentColor = colors.primary,
+            route = RootRoute.AscensionHall.route
+        ),
+        StatsEntry(
+            iconRes = R.drawable.ic_qp_analytics,
+            title = "Screen Time",
+            subtitle = "Daily app usage, 7-day trend & top apps",
+            accentColor = colors.secondary,
+            route = RootRoute.ShowScreentimeStats.route
+        ),
+        StatsEntry(
+            iconRes = R.drawable.ic_qp_focus,
+            title = labels.focus,
+            subtitle = "Session history & earned ${labels.currency.lowercase()}",
+            accentColor = colors.tertiary,
+            route = RootRoute.FocusSessionHistory.route
+        ),
+        StatsEntry(
+            iconRes = R.drawable.ic_qp_store,
+            title = "${labels.currency} Ledger",
+            subtitle = "Every earn and spend transaction with source",
+            accentColor = colors.primary,
+            route = RootRoute.CoinTransactionLog.route
+        ),
+        StatsEntry(
+            iconRes = R.drawable.ic_qp_settings,
+            title = "Backup & Restore",
+            subtitle = "Export or import all launcher data as JSON",
+            accentColor = colors.onSurfaceVariant,
+            route = RootRoute.BackupRestore.route
+        ),
     )
 
     Scaffold(
@@ -65,26 +83,40 @@ fun StatsHubScreen(navController: NavController) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Stats", fontWeight = FontWeight.Black, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Your performance at a glance",
-                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                        Text(
+                            text = labels.analytics,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.onBackground
+                        )
+                        Text(
+                            text = "Performance, telemetry & records",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.onBackground
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
                 windowInsets = WindowInsets(0)
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.background,
         contentWindowInsets = WindowInsets(0)
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
             items(entries) { e ->
@@ -92,40 +124,61 @@ fun StatsHubScreen(navController: NavController) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Brush.horizontalGradient(listOf(e.gradientStart, e.gradientEnd)))
-                        .border(1.dp,
-                            Brush.horizontalGradient(listOf(e.accentColor.copy(alpha = 0.3f), Color.Transparent)),
-                            RoundedCornerShape(16.dp))
+                        .background(colors.surface)
+                        .border(
+                            width = 1.dp,
+                            color = e.accentColor.copy(alpha = 0.28f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
                         .clickable { navController.navigate(e.route) }
                         .padding(16.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Accent icon box
                             Box(
-                                Modifier
+                                modifier = Modifier
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(e.accentColor.copy(alpha = 0.15f))
-                                    .border(1.dp, e.accentColor.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
+                                    .background(e.accentColor.copy(alpha = 0.14f))
+                                    .border(1.dp, e.accentColor.copy(alpha = 0.32f), RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(e.emoji, fontSize = 20.sp)
+                                Icon(
+                                    painter = painterResource(e.iconRes),
+                                    contentDescription = e.title,
+                                    tint = e.accentColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(e.title, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                                Text(e.subtitle, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), fontSize = 11.sp)
+                                Text(
+                                    text = e.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = e.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
                             }
                         }
-                        Text("→", color = e.accentColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open",
+                            tint = e.accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

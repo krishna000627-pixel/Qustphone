@@ -168,8 +168,8 @@ class AppListViewModel @Inject constructor(
             name = "Knowledge Feed",
             packageName = "neth.iecal.questphone.people_db",
         )
-        val myLifeEntry = AppInfo(name = "✦ My Life", packageName = "neth.iecal.questphone.my_life")
-        val studyEntry = AppInfo(name = "⚔️ Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
+        val myLifeEntry = AppInfo(name = "My Life", packageName = "neth.iecal.questphone.my_life")
+        val studyEntry = AppInfo(name = "Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
         val pluginStoreEntry = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
         val pluginEntries = try { userRepository.getPluginPackages().toSet() } catch (_: Exception) { emptySet<String>() }
             .map { pkg ->
@@ -180,7 +180,7 @@ class AppListViewModel @Inject constructor(
         val gameBoosterEntry = if (gameBoosterPkg.isNotEmpty()) {
             val boosterLabel = userRepository.getAppRenames()[gameBoosterPkg]?.takeIf { it.isNotBlank() }
                 ?: userRepository.getGameBoosterName().ifBlank { gameBoosterPkg.substringAfterLast('.') }
-            listOf(AppInfo(name = "🎮 $boosterLabel", packageName = gameBoosterPkg))
+            listOf(AppInfo(name = boosterLabel, packageName = gameBoosterPkg))
         } else emptyList()
         _filteredApps.value = (listOf(studyEntry, myLifeEntry, pluginStoreEntry, peopleEntry) + gameBoosterEntry + pluginEntries + sortedList)
             .distinctBy { it.packageName }
@@ -332,8 +332,8 @@ class AppListViewModel @Inject constructor(
             }
             val sorted = sortAppList(filtered, _sortMode.value)
             val peopleEntry = AppInfo(name = "Knowledge Feed", packageName = "neth.iecal.questphone.people_db")
-            val myLifeEntry2 = AppInfo(name = "✦ My Life", packageName = "neth.iecal.questphone.my_life")
-                val studyEntry2 = AppInfo(name = "⚔️ Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
+            val myLifeEntry2 = AppInfo(name = "My Life", packageName = "neth.iecal.questphone.my_life")
+                val studyEntry2 = AppInfo(name = "Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
             val pluginStoreEntry2 = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
             // Defensive copy to avoid ConcurrentModificationException
             val pluginPkgs = try { userRepository.getPluginPackages().toSet() } catch (_: Exception) { emptySet() }

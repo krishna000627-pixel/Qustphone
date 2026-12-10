@@ -203,7 +203,7 @@ fun CloudSyncScreen(navController: NavController, vm: CloudSyncViewModel = hiltV
 private fun SyncInfoCard() {
     Column(modifier = Modifier.fillMaxWidth()
         .clip(RoundedCornerShape(14.dp))
-        .background(Color(0xFF0D1A0D))
+        .background(MaterialTheme.colorScheme.surface)
         .border(1.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
         .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)

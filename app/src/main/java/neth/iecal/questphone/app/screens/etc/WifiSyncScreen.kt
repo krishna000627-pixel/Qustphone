@@ -158,7 +158,7 @@ fun WifiSyncScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF0D1F0D))
+                                    .background(MaterialTheme.colorScheme.surface)
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

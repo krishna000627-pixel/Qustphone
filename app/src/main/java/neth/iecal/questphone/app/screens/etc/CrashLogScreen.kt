@@ -78,13 +78,13 @@ fun CrashLogScreen(navController: NavController) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = if (isSystemInDarkTheme()) Color(0xFF0A0A0A) else Color(0xFFF5F5F5),
+                containerColor = MaterialTheme.colorScheme.background,
                 titleContentColor = if (isSystemInDarkTheme()) Color(0xFF00FF88) else Color(0xFF007A3D),
                 navigationIconContentColor = if (isSystemInDarkTheme()) Color(0xFF00FF88) else Color(0xFF007A3D)
             )
             )
         },
-        containerColor = if (isSystemInDarkTheme()) Color(0xFF0A0A0A) else Color(0xFFF5F5F5)
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Box(
             modifier = Modifier
