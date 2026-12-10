@@ -1,41 +1,45 @@
 package neth.iecal.questphone.app.screens.quest.setup.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,21 +49,60 @@ import nethical.questphone.core.core.utils.formatHour
 
 @Composable
 fun SetTimeRange(initialTimeRange: QuestInfoState) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     var showDialog by remember { mutableStateOf(false) }
-    var startHour by remember { mutableStateOf(0) }
-    var endHour by remember { mutableStateOf(24) } // 24 represents midnight (12 AM next day)
 
-    var haptic = LocalHapticFeedback.current
-    Button(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = { showDialog = true }
+    val startHour = initialTimeRange.initialTimeRange.getOrElse(0) { 0 }.coerceIn(0, 23)
+    val endHour = initialTimeRange.initialTimeRange.getOrElse(1) { 24 }.coerceIn(startHour + 1, 24)
+    val isFullDay = startHour == 0 && endHour == 24
+    val valueText = if (isFullDay) "Full Day" else "${formatHour(startHour)} – ${formatHour(endHour)}"
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = cs.surfaceContainerHighest.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showDialog = true
+            }
     ) {
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        Text("Perform Between: " + if(startHour == 0 && endHour == 24) "Full Day" else "(${
-            formatHour(
-                startHour
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Schedule,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(20.dp)
             )
-        } - ${formatHour(endHour)})")
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Active Window",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isFullDay) cs.onSurfaceVariant else cs.primary
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 
     if (showDialog) {
@@ -68,16 +111,14 @@ fun SetTimeRange(initialTimeRange: QuestInfoState) {
             initialEndHour = endHour,
             onDismiss = { showDialog = false },
             onConfirm = { newStart, newEnd ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                startHour = newStart
-                endHour = if (newEnd == 0) 24 else newEnd // Midnight fix
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                val normalizedEnd = if (newEnd == 0) 24 else newEnd
+                initialTimeRange.initialTimeRange = listOf(newStart, normalizedEnd)
                 showDialog = false
-                initialTimeRange.initialTimeRange = listOf(startHour,endHour)
             }
         )
     }
 }
-
 
 @Composable
 fun TimeRangeDialog(
@@ -86,175 +127,152 @@ fun TimeRangeDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int, Int) -> Unit
 ) {
-    var startHour by remember { mutableStateOf(initialStartHour) }
-    var endHour by remember { mutableStateOf(initialEndHour) }
-    var haptic = LocalHapticFeedback.current
-
-    // Dialog entrance animation
-    val dialogAlpha by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-        label = "dialogAlpha"
-    )
-    val dialogScale by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioLowBouncy),
-        label = "dialogScale"
-    )
+    val cs = MaterialTheme.colorScheme
+    var startHour by remember { mutableIntStateOf(initialStartHour.coerceIn(0, 23)) }
+    var endHour by remember { mutableIntStateOf(initialEndHour.coerceIn(startHour + 1, 24)) }
+    val haptic = LocalHapticFeedback.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(startHour, endHour) },
-                modifier = Modifier.scale(animateFloatAsState(
-                    targetValue = 1f,
-                    animationSpec = tween(400, delayMillis = 200),
-                    label = "confirmButtonScale"
-                ).value)
+        containerColor = cs.surfaceContainerHigh,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("OK", color = MaterialTheme.colorScheme.primary)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.scale(animateFloatAsState(
-                    targetValue = 1f,
-                    animationSpec = tween(400, delayMillis = 300),
-                    label = "dismissButtonScale"
-                ).value)
-            ) {
-                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = dialogScale
-                        scaleY = dialogScale
-                        alpha = dialogAlpha
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                Text(
+                    text = "Active Window",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface
+                )
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        startHour = 0
+                        endHour = 24
+                    }
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "Start Time",
-                            fontSize = 16.sp,
-                            modifier = Modifier
-                                .padding(bottom = 8.dp)
-
-                        )
-                        HourPicker(
-                            selectedHour = startHour,
-                            availableHours = (0..23).toList(),
-                            onHourSelected = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                startHour = it
-                                if (endHour <= startHour) endHour = startHour + 1
-                            }
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "End Time",
-                            fontSize = 16.sp,
-                            modifier = Modifier
-                                .padding(bottom = 8.dp)
-
-                        )
-                        HourPicker(
-                            selectedHour = endHour,
-                            availableHours = ((startHour + 1)..24).toList(),
-                            onHourSelected = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                endHour = it }
-                        )
-                    }
+                    Text("Full Day", style = MaterialTheme.typography.labelMedium)
                 }
             }
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 6.dp,
-        modifier = Modifier.graphicsLayer {
-            scaleX = dialogScale
-            scaleY = dialogScale
-            alpha = dialogAlpha
+        text = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Start",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    HourPicker(
+                        selectedHour = startHour,
+                        availableHours = (0..23).toList(),
+                        onHourSelected = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            startHour = it
+                            if (endHour <= startHour) endHour = startHour + 1
+                        }
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "End",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    HourPicker(
+                        selectedHour = endHour,
+                        availableHours = ((startHour + 1)..24).toList(),
+                        onHourSelected = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            endHour = it
+                        }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(startHour, endHour) }) {
+                Text("Save", fontWeight = FontWeight.SemiBold, color = cs.primary)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = cs.onSurfaceVariant)
+            }
         }
     )
 }
 
 @Composable
-fun HourPicker(selectedHour: Int, availableHours: List<Int>, onHourSelected: (Int) -> Unit) {
+fun HourPicker(
+    selectedHour: Int,
+    availableHours: List<Int>,
+    onHourSelected: (Int) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    // Auto-scroll to selected hour when it changes
-    LaunchedEffect(selectedHour) {
+    LaunchedEffect(selectedHour, availableHours) {
         val index = availableHours.indexOf(selectedHour)
         if (index >= 0) {
-            coroutineScope.launch {
-                listState.animateScrollToItem(index, scrollOffset = -60) // Center item
-            }
+            listState.animateScrollToItem(index, scrollOffset = -56)
         }
     }
 
-    Box(
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = cs.surfaceContainerLowest,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
-            .height(160.dp)
-            .width(90.dp)
+            .height(176.dp)
+            .width(104.dp)
     ) {
         LazyColumn(
             state = listState,
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(vertical = 60.dp) // Adjusted for centering
+            contentPadding = PaddingValues(vertical = 56.dp)
         ) {
             items(availableHours) { hour ->
                 val isSelected = hour == selectedHour
-                val scale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.2f else 1f,
-                    animationSpec = spring(
-                        stiffness = Spring.StiffnessMediumLow,
-                        dampingRatio = Spring.DampingRatioLowBouncy
-                    ),
-                    label = "hourScale_$hour"
-                )
-                val alpha by animateFloatAsState(
-                    targetValue = if (isSelected) 1f else 0.6f,
-                    animationSpec = tween(200),
-                    label = "hourAlpha_$hour"
-                )
-
-                Text(
-                    text =   formatHour(hour),
-                    fontSize = if (isSelected) 22.sp else 18.sp,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable {
                             onHourSelected(hour)
                             coroutineScope.launch {
                                 val index = availableHours.indexOf(hour)
-                                listState.animateScrollToItem(index, scrollOffset = -60)
+                                if (index >= 0) {
+                                    listState.animateScrollToItem(index, scrollOffset = -56)
+                                }
                             }
                         }
                         .padding(vertical = 6.dp)
-                )
+                ) {
+                    Text(
+                        text = formatHour(hour),
+                        fontSize = if (isSelected) 17.sp else 14.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }

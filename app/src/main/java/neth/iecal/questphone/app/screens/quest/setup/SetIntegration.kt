@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +31,8 @@ import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import neth.iecal.questphone.R
 import neth.iecal.questphone.app.screens.etc.DocumentViewerScreen
+import neth.iecal.questphone.app.screens.etc.SettingsSectionHeader
+import neth.iecal.questphone.app.screens.etc.SettingsTopBar
 import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.data.IntegrationId
@@ -46,11 +46,15 @@ class SetIntegrationVM @Inject constructor(
     val isAnonymous = userRepository.userInfo.isAnonymous
 }
 
+private val SUPPORTED_QUEST_TYPES = listOf(
+    IntegrationId.DEEP_FOCUS,
+    IntegrationId.SWIFT_MARK
+)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @SuppressLint("UnrememberedMutableState")
 @Composable
 fun SetIntegration(navController: NavHostController, viewModel: SetIntegrationVM = hiltViewModel()) {
-    val showLoginRequiredDialog = remember { mutableStateOf(false) }
     val currentDocLink = remember { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
     val labels = LocalCustomTheme.current.labels
@@ -67,149 +71,110 @@ fun SetIntegration(navController: NavHostController, viewModel: SetIntegrationVM
     Scaffold(
         containerColor = colors.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = labels.addQuest,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.onBackground
-                        )
-                        Text(
-                            text = "Choose a quest type · Long-press for guide",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.onBackground
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
+            SettingsTopBar(
+                title = labels.addQuest,
+                subtitle = "Choose a quest type",
+                onBack = { navController.popBackStack() }
             )
         }
     ) { paddingValues ->
-        Box(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (showLoginRequiredDialog.value) {
-                AlertDialog(
-                    onDismissRequest = { showLoginRequiredDialog.value = false },
-                    title = { Text(text = "Sign-In Required") },
-                    text = {
-                        Text("This quest type requires a signed-in account to prevent abuse.")
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showLoginRequiredDialog.value = false }) {
-                            Text("Okay")
-                        }
-                    }
-                )
+            item {
+                SettingsSectionHeader("Quest Types")
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(IntegrationId.entries.filter { !it.isDeprecated }) { item ->
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = colors.surface),
-                        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.24f)),
+            items(SUPPORTED_QUEST_TYPES, key = { it.name }) { item ->
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.24f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {
+                                navController.navigate("${item.name}/ntg") {
+                                    popUpTo(navController.currentDestination?.route ?: "") {
+                                        inclusive = true
+                                    }
+                                }
+                            },
+                            onLongClick = {
+                                VibrationHelper.vibrate(80)
+                                currentDocLink.value = item.docLink
+                            }
+                        )
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = {
-                                    if (!item.isLoginRequired || !viewModel.isAnonymous) {
-                                        navController.navigate("${item.name}/ntg") {
-                                            popUpTo(navController.currentDestination?.route ?: "") {
-                                                inclusive = true
-                                            }
-                                        }
-                                    } else {
-                                        showLoginRequiredDialog.value = true
-                                    }
-                                },
-                                onLongClick = {
-                                    VibrationHelper.vibrate(100)
-                                    currentDocLink.value = item.docLink
-                                }
-                            )
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.primary.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surfaceVariant)
-                                    .border(1.dp, colors.primary.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-                            ) {
-                                Image(
-                                    painter = painterResource(item.icon),
-                                    contentDescription = item.label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.matchParentSize()
-                                )
-                            }
+                            Image(
+                                painter = painterResource(item.icon),
+                                contentDescription = item.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize()
+                            )
+                        }
 
-                            Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(14.dp))
 
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = item.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-                            Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(colors.primary.copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(R.drawable.coin_icon),
-                                    contentDescription = labels.currency,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "+${item.rewardCoins}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = colors.primary
-                                )
-                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.coin_icon),
+                                contentDescription = labels.currency,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "+${item.rewardCoins}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = colors.primary
+                            )
                         }
                     }
                 }

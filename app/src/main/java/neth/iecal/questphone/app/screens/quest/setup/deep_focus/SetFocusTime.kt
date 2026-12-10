@@ -1,24 +1,25 @@
 package neth.iecal.questphone.app.screens.quest.setup.deep_focus
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,46 +30,52 @@ import nethical.questphone.data.quest.focus.FocusTimeConfig
 
 @Composable
 fun SetFocusTimeUI(
-    focusTime: FocusTimeConfig, onUpdate: (FocusTimeConfig) -> Unit
+    focusTime: FocusTimeConfig,
+    onUpdate: (FocusTimeConfig) -> Unit
 ) {
-    TimeInputRow(
-        label = "Initial Focus Time",
-        description = "Starting duration for your focus sessions",
-        time = focusTime.initialTime,
-        unit = focusTime.initialUnit,
-        onUpdate = { value, unit ->
-            val initial = convertToMinutes(value, unit)
-            val goal = convertToMinutes(focusTime.finalTime, focusTime.finalUnit)
-            if (initial in 0..goal) {
-                onUpdate(focusTime.copy(initialTime = value, initialUnit = unit))
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        TimeInputRow(
+            label = "Initial Focus Time",
+            description = "Starting duration for your focus sessions",
+            time = focusTime.initialTime,
+            unit = focusTime.initialUnit,
+            onUpdate = { value, unit ->
+                val initial = convertToMinutes(value, unit)
+                val goal = convertToMinutes(focusTime.finalTime, focusTime.finalUnit)
+                if (initial in 0..goal) {
+                    onUpdate(focusTime.copy(initialTime = value, initialUnit = unit))
+                }
             }
-        }
-    )
+        )
 
-    TimeInputRow(
-        label = "Increment Daily by",
-        description = "How much to increase each day",
-        time = focusTime.incrementTime,
-        unit = focusTime.incrementUnit,
-        availableUnits = listOf("m"),
-        onUpdate = { value, unit ->
-            onUpdate(focusTime.copy(incrementTime = value, incrementUnit = unit))
-        }
-    )
-
-    TimeInputRow(
-        label = "Goal Focus Time",
-        description = "Target duration to build up to",
-        time = focusTime.finalTime,
-        unit = focusTime.finalUnit,
-        onUpdate = { value, unit ->
-            val initial = convertToMinutes(focusTime.initialTime, focusTime.initialUnit)
-            val goal = convertToMinutes(value, unit)
-            if (goal >= initial) {
-                onUpdate(focusTime.copy(finalTime = value, finalUnit = unit))
+        TimeInputRow(
+            label = "Daily Increment",
+            description = "Minutes added to your target each day",
+            time = focusTime.incrementTime,
+            unit = focusTime.incrementUnit,
+            availableUnits = listOf("m"),
+            onUpdate = { value, unit ->
+                onUpdate(focusTime.copy(incrementTime = value, incrementUnit = unit))
             }
-        }
-    )
+        )
+
+        TimeInputRow(
+            label = "Goal Focus Time",
+            description = "Maximum duration to build up to",
+            time = focusTime.finalTime,
+            unit = focusTime.finalUnit,
+            onUpdate = { value, unit ->
+                val initial = convertToMinutes(focusTime.initialTime, focusTime.initialUnit)
+                val goal = convertToMinutes(value, unit)
+                if (goal >= initial) {
+                    onUpdate(focusTime.copy(finalTime = value, finalUnit = unit))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -80,27 +87,24 @@ fun TimeInputRow(
     onUpdate: (String, String) -> Unit,
     availableUnits: List<String> = listOf("h", "m")
 ) {
+    val cs = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = label,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
+            color = cs.onSurface,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall
         )
-
         if (description.isNotEmpty()) {
             Text(
                 text = description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(bottom = 8.dp)
+                color = cs.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
             )
         }
-
         TimeUnitSelector(
             selectedUnit = unit,
             onSelect = { onUpdate(time, it) },
@@ -123,45 +127,50 @@ fun TimeUnitSelector(
     onUpdate: (String, String) -> Unit,
     units: List<String>
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        OutlinedCard(
-            modifier = Modifier.weight(0.4f)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = cs.surfaceContainerLowest,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier
+                .weight(0.38f)
+                .height(44.dp)
         ) {
             BasicTextField(
                 value = time,
                 onValueChange = { newValue ->
-                    // Only accept digits
                     if (newValue.isEmpty() || newValue.all { it.isDigit() }) {
                         onUpdate(newValue, unit)
                     }
                 },
+                singleLine = true,
+                cursorBrush = SolidColor(cs.primary),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 textStyle = TextStyle(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 18.sp,
+                    color = cs.onSurface,
+                    fontSize = 16.sp,
                     textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp, horizontal = 8.dp)
-                    .background(MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth(),
                 decorationBox = { innerTextField ->
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .padding(horizontal = 8.dp)
                     ) {
                         if (time.isEmpty()) {
                             Text(
                                 text = "0",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                fontSize = 18.sp,
+                                color = cs.onSurfaceVariant.copy(alpha = 0.5f),
+                                fontSize = 16.sp,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -172,32 +181,32 @@ fun TimeUnitSelector(
         }
 
         Row(
-            modifier = Modifier
-                .weight(0.6f)
-                .padding(start = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.weight(0.62f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             units.forEach { currentUnit ->
-                ElevatedButton(
-                    onClick = { onSelect(currentUnit) },
-                    colors = ButtonDefaults.elevatedButtonColors(
-                        containerColor = if (selectedUnit == currentUnit)
-                            MaterialTheme.colorScheme.primary
-                        else
-                            MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (selectedUnit == currentUnit)
-                            MaterialTheme.colorScheme.onPrimary
-                        else
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                val isSelected = selectedUnit == currentUnit
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) cs.primary else cs.surfaceContainerHighest,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)
                     ),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 12.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelect(currentUnit) }
                 ) {
-                    Text(
-                        text = if (currentUnit == "h") "Hours" else "Minutes",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selectedUnit == currentUnit) FontWeight.Bold else FontWeight.Normal
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (currentUnit == "h") "Hours" else "Minutes",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

@@ -1,39 +1,33 @@
 package neth.iecal.questphone.app.screens.quest.setup.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Color
-import kotlinx.coroutines.delay
 import neth.iecal.questphone.data.QuestInfoState
 import nethical.questphone.data.DayOfWeek
 
@@ -42,23 +36,65 @@ fun SelectDaysOfWeek(
     baseQuest: QuestInfoState,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val cs = MaterialTheme.colorScheme
+    val allDays = DayOfWeek.entries.toSet()
+    val weekdays = setOf(
+        DayOfWeek.MON,
+        DayOfWeek.TUE,
+        DayOfWeek.WED,
+        DayOfWeek.THU,
+        DayOfWeek.FRI
+    )
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = "Choose Days",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Repeat Days",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface
+                )
+                Text(
+                    text = if (baseQuest.selectedDays.isEmpty()) {
+                        "Pick at least one day"
+                    } else if (baseQuest.selectedDays.size == 7) {
+                        "Every day"
+                    } else {
+                        "${baseQuest.selectedDays.size} days selected"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (baseQuest.selectedDays.isEmpty()) cs.error else cs.onSurfaceVariant
+                )
+            }
 
-        Text(
-            text = "Select the days on which you want to perform this quest.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                QuickDayChip(
+                    label = "Every Day",
+                    selected = baseQuest.selectedDays == allDays,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        baseQuest.selectedDays = allDays
+                    }
+                )
+                QuickDayChip(
+                    label = "Weekdays",
+                    selected = baseQuest.selectedDays == weekdays,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        baseQuest.selectedDays = weekdays
+                    }
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -66,14 +102,15 @@ fun SelectDaysOfWeek(
             verticalAlignment = Alignment.CenterVertically
         ) {
             DayOfWeek.entries.forEach { day ->
-                AddictiveDayButton(
+                DayPillButton(
                     day = day,
                     isSelected = day in baseQuest.selectedDays,
-                    onSelected = { selected ->
-                        baseQuest.selectedDays = if (selected) {
-                            baseQuest.selectedDays + day
-                        } else {
+                    onToggle = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        baseQuest.selectedDays = if (day in baseQuest.selectedDays) {
                             baseQuest.selectedDays - day
+                        } else {
+                            baseQuest.selectedDays + day
                         }
                     }
                 )
@@ -82,162 +119,74 @@ fun SelectDaysOfWeek(
     }
 }
 
+@Composable
+private fun QuickDayChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) cs.primaryContainer else cs.surfaceContainerHighest,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.5f)
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+        )
+    }
+}
 
 @Composable
-private fun AddictiveDayButton(
+private fun DayPillButton(
     day: DayOfWeek,
     isSelected: Boolean,
-    onSelected: (Boolean) -> Unit
+    onToggle: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-    var pulseCount by remember { mutableStateOf(0) }
-    var showRipple by remember { mutableStateOf(false) }
-
-    // ADDICTIVE COLOR ANIMATION - super smooth and satisfying
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        animationSpec = spring(
-            dampingRatio = 0.6f,
-            stiffness = 800f
-        ),
-        label = "backgroundColor"
+    val cs = MaterialTheme.colorScheme
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) cs.primary else cs.surfaceContainerHighest,
+        animationSpec = tween(durationMillis = 160),
+        label = "dayBg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 160),
+        label = "dayFg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+        animationSpec = tween(durationMillis = 160),
+        label = "dayBorder"
     )
 
-    val contentColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = spring(
-            dampingRatio = 0.6f,
-            stiffness = 800f
-        ),
-        label = "contentColor"
-    )
-
-
-    val elevation by animateDpAsState(
-        targetValue = when {
-            showRipple -> 6.dp
-            isSelected -> 3.dp
-            else -> 0.dp
-        },
-        animationSpec = spring(
-            dampingRatio = 0.5f,
-            stiffness = 1000f
-        ),
-        label = "elevation"
-    )
-
-    val pulseScale by animateFloatAsState(
-        targetValue = if (pulseCount > 0) 1.8f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.3f,
-            stiffness = 800f
-        ),
-        label = "pulseScale"
-    )
-
-    val rippleScale by animateFloatAsState(
-        targetValue = if (showRipple) 2.5f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.6f,
-            stiffness = 400f
-        ),
-        label = "rippleScale"
-    )
-
-    // Was inverted: this stayed visible at 0.3 alpha at rest (behind the opaque
-    // main button, but still contributing to the shadow/tint buildup) and only
-    // faded to 0 while a ripple was actively playing. Ripple should be 0 at
-    // rest and fade in only while showRipple is true.
-    val rippleAlpha by animateFloatAsState(
-        targetValue = if (showRipple) 0.3f else 0f,
-        animationSpec = tween(durationMillis = 600),
-        label = "rippleAlpha"
-    )
-
-
-    LaunchedEffect(pulseCount) {
-        if (pulseCount > 0) {
-            delay(200)
-            pulseCount = 0
-        }
-    }
-
-    LaunchedEffect(showRipple) {
-        if (showRipple) {
-            delay(600)
-            showRipple = false
-        }
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.size(50.dp)
+    Surface(
+        onClick = onToggle,
+        shape = CircleShape,
+        color = bgColor,
+        contentColor = fgColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.size(40.dp)
     ) {
-        // RIPPLE EFFECT BACKGROUND
-        Surface(
-            color = backgroundColor.copy(alpha = rippleAlpha),
-            shape = CircleShape,
-            modifier = Modifier
-                .size(40.dp)
-                .graphicsLayer {
-                    scaleX = rippleScale
-                    scaleY = rippleScale
-                }
-        ) {}
-
-        // PULSE BACKGROUND
-        Surface(
-            color = backgroundColor.copy(alpha = 0.4f),
-            shape = CircleShape,
-            modifier = Modifier
-                .size(40.dp)
-                .graphicsLayer {
-                    scaleX = pulseScale
-                    scaleY = pulseScale
-                    alpha = if (pulseCount > 0) 0.6f else 0f
-                }
-        ) {}
-
-        // MAIN BUTTON - the star of the show
-        Surface(
-            onClick = {
-                // TRIPLE HAPTIC FEEDBACK - feels amazing
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-
-                pulseCount++
-                showRipple = true
-
-                onSelected(!isSelected)
-            },
-            color = backgroundColor,
-            contentColor = contentColor,
-            shape = CircleShape,
-            tonalElevation = elevation,
-            shadowElevation = elevation,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize()
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Text(
-                    text = day.name.first().toString(),
-                    fontSize = if (isSelected) 16.sp else 14.sp,
-                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                )
-            }
+            Text(
+                text = day.name.first().toString(),
+                fontSize = 14.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            )
         }
     }
 }

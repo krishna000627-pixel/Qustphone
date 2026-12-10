@@ -56,9 +56,6 @@ import neth.iecal.questphone.app.screens.quest.ListAllQuests
 import neth.iecal.questphone.app.screens.quest.ViewQuest
 import neth.iecal.questphone.app.screens.quest.setup.SetIntegration
 import neth.iecal.questphone.app.screens.quest.stats.specific.BaseQuestStatsView
-import neth.iecal.questphone.app.screens.quest.templates.SelectFromTemplates
-import neth.iecal.questphone.app.screens.quest.templates.SetupTemplate
-import neth.iecal.questphone.app.screens.quest.templates.TemplatesViewModel
 import android.Manifest
 import android.app.WallpaperManager
 import android.graphics.drawable.BitmapDrawable
@@ -192,7 +189,6 @@ class MainActivity : ComponentActivity() {
 
                     val appListViewModel : AppListViewModel = hiltViewModel()
                     val homeScreenViewModel : HomeScreenViewModel = hiltViewModel()
-                    val templatesViewModel: TemplatesViewModel = hiltViewModel()
 
                     val scope = rememberCoroutineScope()
                     DisposableEffect(Unit) {
@@ -287,10 +283,7 @@ class MainActivity : ComponentActivity() {
                             ListAllQuests(navController)
                         }
                         composable(RootRoute.SelectTemplates.route) {
-                            SelectFromTemplates(navController, templatesViewModel)
-                        }
-                        composable(RootRoute.SetupTemplate.route) {
-                            SetupTemplate(navController, templatesViewModel)
+                            SetIntegration(navController)
                         }
                         composable(
                             route = "${RootRoute.ViewQuest.route}{id}",

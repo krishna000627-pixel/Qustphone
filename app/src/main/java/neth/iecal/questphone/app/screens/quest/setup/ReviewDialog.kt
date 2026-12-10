@@ -1,19 +1,10 @@
 package neth.iecal.questphone.app.screens.quest.setup
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,43 +15,51 @@ import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.isAccessible
 
-
 @Composable
 fun ReviewDialog(
-    items: List<Any>, // Mixed data classes
+    items: List<Any>,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Confirm Data") },
+        shape = RoundedCornerShape(18.dp),
+        containerColor = colors.surface,
+        title = {
+            Text(
+                text = "Review Quest",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.onSurface
+            )
+        },
         text = {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 400.dp)
+                    .heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(items) { item ->
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = item::class.simpleName ?: "Item",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            text = formatClassName(item::class.simpleName ?: "Details"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary
                         )
-
-                        Spacer(modifier = Modifier.height(4.dp))
+                        HorizontalDivider(color = colors.outline.copy(alpha = 0.18f))
                         RenderObject(item)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Save")
+            Button(onClick = onConfirm, shape = RoundedCornerShape(10.dp)) {
+                Text("Save Quest")
             }
         },
         dismissButton = {
@@ -71,16 +70,21 @@ fun ReviewDialog(
     )
 }
 
+private fun formatClassName(name: String): String =
+    name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
+
+private fun formatFieldName(name: String): String =
+    name.replace('_', ' ')
+        .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+        .replaceFirstChar { it.uppercase() }
+
 @Composable
 private fun RenderObject(item: Any, indentLevel: Int = 0) {
     val properties = item::class.memberProperties
-
     properties.forEach { prop ->
-        // Skip properties marked with @ExcludeFromReviewDialog
         if (prop.findAnnotation<ExcludeFromReviewDialog>() == null) {
             prop.isAccessible = true
             val value = prop.getter.call(item)
-
             RenderProperty(prop.name, value, indentLevel)
         }
     }
@@ -88,76 +92,35 @@ private fun RenderObject(item: Any, indentLevel: Int = 0) {
 
 @Composable
 private fun RenderProperty(key: String, value: Any?, indentLevel: Int = 0) {
-    val indent = Modifier.padding(start = (indentLevel * 16).dp)
+    val indent = Modifier.padding(start = (indentLevel * 12).dp)
+    val colors = MaterialTheme.colorScheme
 
     when {
         value == null -> {
-            DataFieldRow(
-                key = key,
-                value = "null",
-                modifier = indent
-            )
+            DataFieldRow(key = formatFieldName(key), value = "-", modifier = indent)
         }
-
         value is Set<*> -> {
-            Column(modifier = Modifier.fillMaxWidth().then(indent)) {
-                Text(
-                    text = key.replaceFirstChar { it.uppercase() } + " (${value.size} items):",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold
-                )
-
-                value.forEachIndexed { index, item ->
-                    if (item == null) {
-                        Text(
-                            text = "  ${index}: null",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    } else if (isDataClass(item::class)) {
-                        Text(
-                            text = "  ${index}: ${item::class.simpleName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 8.dp, top = 4.dp)
-                        )
-                        RenderObject(item, indentLevel + 2)
-                    } else {
-                        Text(
-                            text = "  ${index}: $item",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-                }
-            }
+            val summary = if (value.isEmpty()) "None" else value.joinToString(", ") { it.toString() }
+            DataFieldRow(key = formatFieldName(key), value = summary, modifier = indent)
         }
-
         isDataClass(value::class) -> {
-            Column(modifier = Modifier.fillMaxWidth().then(indent)) {
+            Column(modifier = Modifier.fillMaxWidth().then(indent), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = key.replaceFirstChar { it.uppercase() } + " (${value::class.simpleName}):",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold
+                    text = formatFieldName(key),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
                 )
                 RenderObject(value, indentLevel + 1)
             }
         }
-
         else -> {
-            DataFieldRow(
-                key = key,
-                value = value.toString(),
-                modifier = indent
-            )
+            DataFieldRow(key = formatFieldName(key), value = value.toString(), modifier = indent)
         }
     }
 }
 
-// Helper function to check if a class is a data class
-private fun isDataClass(kClass: KClass<*>): Boolean {
-    return kClass.isData
-}
+private fun isDataClass(kClass: KClass<*>): Boolean = kClass.isData
 
 @Composable
 private fun DataFieldRow(
@@ -165,6 +128,7 @@ private fun DataFieldRow(
     value: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -172,14 +136,17 @@ private fun DataFieldRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = key.replaceFirstChar { it.uppercase() },
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f)
+            text = key,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.weight(0.45f)
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = colors.onSurface,
+            modifier = Modifier.weight(0.55f),
             maxLines = 3
         )
     }
