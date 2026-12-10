@@ -124,15 +124,18 @@ class AppBlockerService : Service() {
             }
         }
         Log.d(TAG, "AppBlockService onCreate")
-        usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
-        handler = Handler(Looper.getMainLooper())
-        setupBroadcastListeners()
-        loadLockedApps()
-        loadUnlockedAppsFromServer()
-        if (AppBlockerServiceInfo.deepFocus.isRunning) turnDeepFocus()
-
-        startMonitoringApps()
-        AppBlockerServiceInfo.appBlockerService = this
+        try {
+            usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
+            handler = Handler(Looper.getMainLooper())
+            setupBroadcastListeners()
+            loadLockedApps()
+            loadUnlockedAppsFromServer()
+            if (AppBlockerServiceInfo.deepFocus.isRunning) turnDeepFocus()
+            startMonitoringApps()
+            AppBlockerServiceInfo.appBlockerService = this
+        } catch (e: Exception) {
+            Log.e(TAG, "AppBlockerService init failed: ${e.message}")
+        }
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")

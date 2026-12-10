@@ -5,11 +5,6 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Lets QuestPhone send RUN_COMMAND intents to Termux (Termux:Tasker-style
-         integration). Termux still requires allow-external-apps = true in
-         ~/.termux/termux.properties before it will act on these — see
-         TermuxIntegration.SETUP_SCRIPT. -->
-    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -105,6 +100,10 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
@@ -157,13 +156,6 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- Localhost-only HTTP bridge for the Termux integration (see
-             core/utils/termux/QuestPhoneLocalServer.kt). Never reachable off-device. -->
-        <service
-            android:name=".core.utils.termux.QuestPhoneLocalServer"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
 
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

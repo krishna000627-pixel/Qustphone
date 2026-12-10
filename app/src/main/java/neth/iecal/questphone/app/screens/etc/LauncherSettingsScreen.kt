@@ -174,7 +174,6 @@ fun LauncherSettingsScreen(
     var permissionsExpanded by remember { mutableStateOf(false) }
     var sidePanelExpanded by remember { mutableStateOf(false) }
     var wifiSyncExpanded by remember { mutableStateOf(false) }
-    var termuxExpanded by remember { mutableStateOf(false) }
 
     // Live states
     var focusEnabled by remember { mutableStateOf(context.isFocusSchedulingEnabled()) }
@@ -203,15 +202,6 @@ fun LauncherSettingsScreen(
         refreshTick++
     }
 
-    var hasRunCommandPerm by remember {
-        mutableStateOf(neth.iecal.questphone.core.utils.termux.TermuxIntegration.hasRunCommandPermission(context))
-    }
-    val runCommandPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> hasRunCommandPerm = granted }
-    val termuxInstalled = remember {
-        neth.iecal.questphone.core.utils.termux.TermuxIntegration.isTermuxInstalled(context)
-    }
 
     // Side panel state
     var panelVisibility by remember {
@@ -246,7 +236,7 @@ fun LauncherSettingsScreen(
     val showPrivacy = matches(SettingsCategory.PRIVACY, "stranger", "whitelist", "app locker", "pin", "privacy")
     val showRpg = matches(SettingsCategory.RPG, "ascension", "play hub", "stats", "rpg", "coin", "reward", "transaction", "stat", "quest", "json", "converter")
     val showSync = matches(SettingsCategory.SYNC, "backup", "restore", "github", "wifi", "sync", "plugin", "store")
-    val showLife = matches(SettingsCategory.LIFE, "my life", "notes", "flashcards", "people", "termux", "bridge", "tools")
+    val showLife = matches(SettingsCategory.LIFE, "my life", "notes", "flashcards", "people", "tools")
     val showSystem = matches(SettingsCategory.SYSTEM, "assistant", "setup", "wizard", "onboard", "crash", "debug", "permission", "battery", "system")
 
     Scaffold(
@@ -272,7 +262,7 @@ fun LauncherSettingsScreen(
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                "v505",
+                                "v508",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = scheme.primary
@@ -917,82 +907,6 @@ fun LauncherSettingsScreen(
                                     subtitle = "Personal notes and reminders about people",
                                     onClick = { navigateSafe(RootRoute.PeopleDatabase.route) }
                                 )
-                            }
-                            if (matches(SettingsCategory.LIFE, "termux", "bridge", "terminal")) {
-                                SettingsExpandRow(
-                                    icon = Icons.Rounded.Terminal,
-                                    title = "Termux Integration",
-                                    subtitle = if (!termuxInstalled) "Termux not installed"
-                                    else if (!hasRunCommandPerm) "Grant RUN_COMMAND permission"
-                                    else "Connected via RUN_COMMAND & localhost bridge",
-                                    expanded = termuxExpanded,
-                                    onToggle = { termuxExpanded = !termuxExpanded }
-                                )
-                                AnimatedVisibility(visible = termuxExpanded) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
-                                    ) {
-                                        if (!termuxInstalled) {
-                                            Text(
-                                                "Install Termux from F-Droid to enable commands and the localhost bridge.",
-                                                fontSize = 12.sp,
-                                                color = scheme.onSurface.copy(alpha = 0.65f)
-                                            )
-                                        } else {
-                                            if (!hasRunCommandPerm) {
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Button(
-                                                        onClick = {
-                                                            runCommandPermLauncher.launch(
-                                                                neth.iecal.questphone.core.utils.termux.TermuxIntegration.RUN_COMMAND_PERMISSION
-                                                            )
-                                                        },
-                                                        modifier = Modifier.weight(1f)
-                                                    ) { Text("Grant Permission", fontSize = 12.sp) }
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            neth.iecal.questphone.core.utils.termux.TermuxIntegration.copySetupScriptToClipboard(context)
-                                                        },
-                                                        modifier = Modifier.weight(1f)
-                                                    ) { Text("Copy Script", fontSize = 12.sp) }
-                                                }
-                                            }
-                                            var bridgeEnabled by remember {
-                                                mutableStateOf(neth.iecal.questphone.core.utils.termux.TermuxIntegration.isBridgeEnabled(context))
-                                            }
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(Modifier.weight(1f)) {
-                                                    Text("Localhost Bridge", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                                    Text(
-                                                        "Enables questphone CLI inside Termux",
-                                                        fontSize = 11.sp,
-                                                        color = scheme.onSurface.copy(alpha = 0.6f)
-                                                    )
-                                                }
-                                                Switch(
-                                                    checked = bridgeEnabled,
-                                                    onCheckedChange = {
-                                                        bridgeEnabled = it
-                                                        neth.iecal.questphone.core.utils.termux.TermuxIntegration.setBridgeEnabled(context, it)
-                                                    }
-                                                )
-                                            }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    neth.iecal.questphone.core.utils.termux.TermuxIntegration.openForegroundSession(context)
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text("Open Termux Session", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
