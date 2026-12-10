@@ -264,7 +264,7 @@ fun LauncherSettingsScreen(
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                "v515",
+                                "v516",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = scheme.primary

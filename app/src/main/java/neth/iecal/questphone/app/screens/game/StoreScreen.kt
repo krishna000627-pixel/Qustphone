@@ -265,7 +265,7 @@ fun StoreScreen(
                         }
                     }
 
-                    StoreCategory.HOME_WIDGETS -> {
+                    StoreCategory.HOME_WIDGET -> {
                         if (viewModel.homeWidgetList.isEmpty()) {
                             item {
                                 EmptyStoreNote("All Home Widgets are unlocked.")
