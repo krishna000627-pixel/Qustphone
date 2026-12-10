@@ -1,53 +1,61 @@
 package neth.iecal.questphone.app.screens.etc
 
+import android.Manifest
+import android.app.AppOpsManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.os.Process
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
 import dagger.hilt.android.lifecycle.HiltViewModel
-import neth.iecal.questphone.R
+import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.focus.*
-import neth.iecal.questphone.core.services.AppBlockerService
-import neth.iecal.questphone.core.services.ACTION_JARVIS_START
-import neth.iecal.questphone.core.services.ACTION_JARVIS_STOP
-import neth.iecal.questphone.app.navigation.RootRoute
+import neth.iecal.questphone.core.services.LockScreenService
 import neth.iecal.questphone.core.sync.SyncState
 import neth.iecal.questphone.core.sync.SyncViewModel
-import nethical.questphone.core.core.utils.managers.isSetToDefaultLauncher
-import nethical.questphone.core.core.utils.managers.openDefaultLauncherSettings
+import nethical.questphone.core.core.utils.managers.isAccessibilityServiceEnabled
 import nethical.questphone.core.core.utils.managers.isSetAsAssistantApp
+import nethical.questphone.core.core.utils.managers.isSetToDefaultLauncher
 import nethical.questphone.core.core.utils.managers.openAssistantSettings
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.mutableIntStateOf
+import nethical.questphone.core.core.utils.managers.openDefaultLauncherSettings
 import javax.inject.Inject
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import kotlinx.coroutines.launch
 
 @HiltViewModel
 class LauncherSettingsViewModel @Inject constructor(
@@ -55,14 +63,13 @@ class LauncherSettingsViewModel @Inject constructor(
 ) : ViewModel() {
     fun getHiddenPackages(): Set<String> = userRepository.getHiddenPackages()
     fun unhidePackage(pkg: String) {
-        // Fix #2: unhide only — don't auto-modify blocked list; AppListViewModel.loadApps() will re-read
         userRepository.unhidePackage(pkg)
     }
     fun getPluginPackages(): Set<String> = userRepository.getPluginPackages()
     fun addPlugin(pkg: String) { userRepository.addPluginPackage(pkg) }
     fun removePlugin(pkg: String) { userRepository.removePluginPackage(pkg) }
-    fun getAllInstalledApps(context: android.content.Context): List<android.content.pm.ApplicationInfo> =
-        context.packageManager.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
+    fun getAllInstalledApps(context: Context): List<android.content.pm.ApplicationInfo> =
+        context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
             .filter { context.packageManager.getLaunchIntentForPackage(it.packageName) != null }
             .sortedBy { context.packageManager.getApplicationLabel(it).toString() }
 
@@ -80,14 +87,14 @@ class LauncherSettingsViewModel @Inject constructor(
     fun saveSidePanelOrder(order: List<String>) = userRepository.saveSidePanelOrder(order)
 
     // Stranger mode whitelist
-    fun getStrangerWhitelist(context: android.content.Context): Set<String> =
+    fun getStrangerWhitelist(context: Context): Set<String> =
         context.getStrangerWhitelist()
-    fun saveStrangerWhitelist(context: android.content.Context, set: Set<String>) {
+    fun saveStrangerWhitelist(context: Context, set: Set<String>) {
         context.saveStrangerWhitelist(set)
         userRepository.updateStrangerWhitelistSaved(set)
     }
 
-    // Custom voice actions
+    // Custom voice actions (kept for sub-screen compatibility)
     fun getCustomVoiceActions() = userRepository.getCustomVoiceActions()
     fun addVoiceAction(action: nethical.questphone.data.CustomVoiceAction) =
         userRepository.addCustomVoiceAction(action)
@@ -106,38 +113,107 @@ class LauncherSettingsViewModel @Inject constructor(
 val ALL_PANEL_ITEMS = listOf(
     "Customize", "Ascension Hall", "Store", "Add Quest",
     "Profile", "Quest Analytics",
-    "AI Chat", "Settings"
+    "Focus Timer", "Settings"
 )
-// Settings must always be visible (can't hide the settings button)
+// Settings must always be visible
 val PANEL_ALWAYS_VISIBLE = setOf("Settings")
 
-@OptIn(ExperimentalMaterial3Api::class)
-    @Composable
-    fun LauncherSettingsScreen(
-        navController: NavController,
-        settingsVm: LauncherSettingsViewModel = hiltViewModel(),
-        syncVm: SyncViewModel = hiltViewModel()
-    ) {
-        val context = LocalContext.current
-        val micPermissionLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { isGranted ->
-            if (isGranted) {
-                // permission granted
-            }
+private enum class SettingsCategory(val label: String) {
+    ALL("All"),
+    LAUNCHER("Launcher"),
+    FOCUS("Focus"),
+    PRIVACY("Privacy"),
+    RPG("RPG"),
+    SYNC("Sync"),
+    LIFE("Life"),
+    SYSTEM("System")
+}
+
+private fun hasUsageStatsAccess(context: Context): Boolean {
+    return try {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
         }
+        mode == AppOpsManager.MODE_ALLOWED
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    return try {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        pm.isIgnoringBatteryOptimizations(context.packageName)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun hasNotificationPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    } else true
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LauncherSettingsScreen(
+    navController: NavController,
+    settingsVm: LauncherSettingsViewModel = hiltViewModel(),
+    syncVm: SyncViewModel = hiltViewModel()
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(SettingsCategory.ALL) }
+    var permissionsExpanded by remember { mutableStateOf(false) }
+    var sidePanelExpanded by remember { mutableStateOf(false) }
+    var wifiSyncExpanded by remember { mutableStateOf(false) }
+    var termuxExpanded by remember { mutableStateOf(false) }
+
+    // Live states
+    var focusEnabled by remember { mutableStateOf(context.isFocusSchedulingEnabled()) }
+    var strangerMode by remember { mutableStateOf(context.isStrangerMode()) }
     val serverRunning by syncVm.serverRunning.collectAsState()
     val syncState by syncVm.syncState.collectAsState()
     val deviceIp by syncVm.deviceIp.collectAsState()
     var targetIp by remember { mutableStateOf("") }
 
-    var hiddenPackages = remember { mutableStateOf(settingsVm.getHiddenPackages()) }
+    // Permission states (checked on demand — never forced on app launch)
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val isDefaultLauncher = remember(refreshTick) { isSetToDefaultLauncher(context) }
+    val hasUsageAccess = remember(refreshTick) { hasUsageStatsAccess(context) }
+    val hasOverlay = remember(refreshTick) { Settings.canDrawOverlays(context) }
+    val hasAccessibility = remember(refreshTick) { isAccessibilityServiceEnabled(context, LockScreenService::class.java) }
+    val hasBatteryKeepAlive = remember(refreshTick) { isIgnoringBatteryOptimizations(context) }
+    var hasNotifPerm by remember(refreshTick) { mutableStateOf(hasNotificationPermission(context)) }
+    val grantedCount = listOf(
+        isDefaultLauncher, hasUsageAccess, hasOverlay, hasAccessibility, hasBatteryKeepAlive, hasNotifPerm
+    ).count { it }
 
-    var focusEnabled by remember { mutableStateOf<Boolean>(context.isFocusSchedulingEnabled()) }
-    var strangerMode by remember { mutableStateOf<Boolean>(context.isStrangerMode()) }
-    var jarvisActive by remember { mutableStateOf<Boolean>(false) }
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotifPerm = granted
+        refreshTick++
+    }
 
-    // Panel item visibility — true = shown
+    var hasRunCommandPerm by remember {
+        mutableStateOf(neth.iecal.questphone.core.utils.termux.TermuxIntegration.hasRunCommandPermission(context))
+    }
+    val runCommandPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> hasRunCommandPerm = granted }
+    val termuxInstalled = remember {
+        neth.iecal.questphone.core.utils.termux.TermuxIntegration.isTermuxInstalled(context)
+    }
+
+    // Side panel state
     var panelVisibility by remember {
         mutableStateOf(
             ALL_PANEL_ITEMS.associateWith { key ->
@@ -145,1075 +221,1035 @@ val PANEL_ALWAYS_VISIBLE = setOf("Settings")
             }.toMutableMap()
         )
     }
-
-    // Panel order — hoisted here so reordering survives LazyColumn recomposition
     var panelOrder by remember {
-        val saved = settingsVm.getSidePanelOrder()
+        val saved = settingsVm.getSidePanelOrder().filter { it in ALL_PANEL_ITEMS }
         val order = if (saved.isEmpty()) ALL_PANEL_ITEMS.toMutableList()
-                    else (saved + ALL_PANEL_ITEMS.filter { it !in saved }).toMutableList()
+        else (saved + ALL_PANEL_ITEMS.filter { it !in saved }).toMutableList()
         mutableStateOf(order)
     }
 
+    fun navigateSafe(route: String) {
+        try {
+            navController.navigate(route) { launchSingleTop = true }
+        } catch (_: Exception) {}
+    }
+
+    fun matches(category: SettingsCategory, vararg keywords: String): Boolean {
+        if (selectedCategory != SettingsCategory.ALL && selectedCategory != category) return false
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) return true
+        return keywords.any { it.lowercase().contains(q) } || category.label.lowercase().contains(q)
+    }
+
+    val showLauncher = matches(SettingsCategory.LAUNCHER, "customize", "theme", "wallpaper", "side panel", "hidden apps", "widgets", "profile", "launcher")
+    val showFocus = matches(SettingsCategory.FOCUS, "focus", "gatekeeper", "study", "quota", "tracker", "timer", "pomodoro", "time limit", "youtube", "screen time", "notification", "lockdown", "game booster")
+    val showPrivacy = matches(SettingsCategory.PRIVACY, "stranger", "whitelist", "app locker", "pin", "vault", "calculator", "privacy")
+    val showRpg = matches(SettingsCategory.RPG, "ascension", "play hub", "stats", "rpg", "coin", "reward", "transaction", "stat", "quest", "json", "converter")
+    val showSync = matches(SettingsCategory.SYNC, "backup", "restore", "github", "wifi", "sync", "plugin", "store")
+    val showLife = matches(SettingsCategory.LIFE, "my life", "notes", "flashcards", "people", "termux", "bridge", "tools")
+    val showSystem = matches(SettingsCategory.SYSTEM, "assistant", "setup", "wizard", "onboard", "crash", "debug", "permission", "battery", "system")
+
     Scaffold(
+        containerColor = scheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Launcher Settings", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.background),
                 navigationIcon = {
                     IconButton(onClick = { try { navController.popBackStack() } catch (_: Exception) {} }) {
-                        Icon(painterResource(R.drawable.baseline_info_24), null)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Settings", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(scheme.primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                "v503",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.primary
+                            )
+                        }
+                    }
+                }
             )
-        },
-        containerColor = MaterialTheme.colorScheme.background
+        }
     ) { padding ->
-        var searchQuery by remember { mutableStateOf("") }
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            // Search bar
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            // Search Bar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search settings...", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.15f),
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                ),
+                placeholder = {
+                    Text(
+                        "Search settings, categories, tools...",
+                        fontSize = 14.sp,
+                        color = scheme.onSurface.copy(alpha = 0.45f)
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = scheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        TextButton(onClick = { searchQuery = "" }) {
-                            Text("×", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f), fontSize = 16.sp)
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
                         }
                     }
-                }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = scheme.surface,
+                    unfocusedContainerColor = scheme.surface,
+                    focusedBorderColor = scheme.primary.copy(alpha = 0.55f),
+                    unfocusedBorderColor = scheme.outline.copy(alpha = 0.25f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             )
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
 
-            item {
-                Text(
-                    text = "LAUNCHER",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
-                    letterSpacing = 1.5.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
-                )
-            }
-            item {
-                val isDefault = remember { isSetToDefaultLauncher(context) }
-                SettingCard(
-                    title = "Default Launcher",
-                    subtitle = if (isDefault) "QuestPhone is your default launcher"
-                               else "QuestPhone is NOT set as default launcher"
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        Arrangement.SpaceBetween,
-                        Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (isDefault) "Active" else "Not set",
-                            fontSize = 13.sp,
-                            color = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (!isDefault) {
-                            Button(
-                                onClick = { openDefaultLauncherSettings(context) },
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                            ) { Text("Set as Default") }
-                        }
-                    }
-                }
-            }
-
-            // -- Digital Assistant -----------------------------------------
-            item {
-                val isAssistant = remember { isSetAsAssistantApp(context) }
-                SettingCard(
-                    title = "Digital Assistant",
-                    subtitle = if (isAssistant) "QuestPhone is your default assistant"
-                               else "QuestPhone is NOT set as default assistant"
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        Arrangement.SpaceBetween,
-                        Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (isAssistant) "Active" else "Not set",
-                            fontSize = 13.sp,
-                            color = if (isAssistant) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Button(
-                            onClick = { openAssistantSettings(context) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+            // Category Filter Chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingsCategory.entries.forEach { cat ->
+                    val selected = selectedCategory == cat
+                    FilterChip(
+                        selected = selected,
+                        onClick = { selectedCategory = cat },
+                        label = {
+                            Text(
+                                cat.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             )
-                        ) { Text(if (isAssistant) "Change" else "Set as Assistant") }
-                    }
+                        },
+                        shape = RoundedCornerShape(999.dp)
+                    )
                 }
             }
 
-            // -- Side Panel Customisation ----------------------------------
-            item {
-                SettingCard(
-                    title = "Side Panel Items",
-                    subtitle = "Toggle visibility. Hold and drag = reorder"
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        panelOrder.forEachIndexed { index, key ->
-                            val locked = key in PANEL_ALWAYS_VISIBLE
-                            val visible = panelVisibility[key] ?: true
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // On-Demand Permissions & Keep-Alive Card (never forced on startup)
+                if (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.SYSTEM || searchQuery.contains("perm", ignoreCase = true)) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(scheme.surface)
+                                .border(1.dp, scheme.primary.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                                .clickable { permissionsExpanded = !permissionsExpanded; refreshTick++ }
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    TonalIconBadge(Icons.Rounded.VerifiedUser, scheme.primary)
+                                    Column {
+                                        Text(
+                                            "Permissions & Keep-Alive",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = scheme.onSurface
+                                        )
+                                        Text(
+                                            "Optional on-demand setup — skipped on launch",
+                                            fontSize = 11.sp,
+                                            color = scheme.onSurface.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StatusPill(
+                                        text = "$grantedCount/6",
+                                        active = grantedCount == 6
+                                    )
+                                    Icon(
+                                        if (permissionsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = null,
+                                        tint = scheme.onSurface.copy(alpha = 0.6f)
+                                    )
+                                }
+                            }
+
+                            LinearProgressIndicator(
+                                progress = { grantedCount / 6f },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (visible) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Up/Down reorder buttons
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = scheme.primary,
+                                trackColor = scheme.primary.copy(alpha = 0.14f)
+                            )
+
+                            AnimatedVisibility(visible = permissionsExpanded) {
                                 Column(
-                                    modifier = Modifier.padding(end = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(top = 4.dp)
                                 ) {
-                                    if (index > 0) {
-                                        TextButton(
-                                            onClick = {
-                                                val newOrder = panelOrder.toMutableList()
-                                                val tmp = newOrder[index]
-                                                newOrder[index] = newOrder[index - 1]
-                                                newOrder[index - 1] = tmp
-                                                panelOrder = newOrder
-                                                settingsVm.saveSidePanelOrder(newOrder)
-                                            },
-                                            contentPadding = PaddingValues(0.dp),
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Text("^", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f))
-                                        }
+                                    PermissionActionRow("Default Launcher", isDefaultLauncher) {
+                                        openDefaultLauncherSettings(context)
                                     }
-                                    if (index < panelOrder.size - 1) {
-                                        TextButton(
-                                            onClick = {
-                                                val newOrder = panelOrder.toMutableList()
-                                                val tmp = newOrder[index]
-                                                newOrder[index] = newOrder[index + 1]
-                                                newOrder[index + 1] = tmp
-                                                panelOrder = newOrder
-                                                settingsVm.saveSidePanelOrder(newOrder)
-                                            },
-                                            contentPadding = PaddingValues(0.dp),
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Text("v", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f))
-                                        }
-                                    }
-                                }
-                                Text(
-                                    key,
-                                    fontSize = 14.sp,
-                                    color = if (locked) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f) else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (visible) FontWeight.Medium else FontWeight.Normal,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (locked) {
-                                    Text("always on", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
-                                } else {
-                                    Switch(
-                                        checked = visible,
-                                        onCheckedChange = { on ->
-                                            panelVisibility = (panelVisibility + (key to on)).toMutableMap()
-                                            settingsVm.setPanelItemHidden(key, !on)
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                            checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                                            uncheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                                        ),
-                                        modifier = Modifier.height(24.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // -- Focus Gatekeeper ------------------------------------------
-            item {
-                Text(
-                    text = "FOCUS & BLOCK",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
-                    letterSpacing = 1.5.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
-                )
-            }
-            item {
-                SettingCard(
-                    title = "⚔️ Focus Gatekeeper",
-                    subtitle = "Mon–Fri blocks non-study apps during focus window"
-                ) {
-                    Row(Modifier.fillMaxWidth(),
-                        Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column {
-                            Text("Auto-schedule Focus", fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-                            Text("PhysicsWallah always allowed", fontSize = 11.sp, color = Color.Gray)
-                        }
-                        Switch(
-                            checked = focusEnabled,
-                            onCheckedChange = { focusEnabled = it; context.setFocusSchedulingEnabled(it) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFFE040FB),
-                                checkedTrackColor = Color(0xFFE040FB).copy(alpha = 0.3f))
-                        )
-                    }
-                }
-            }
-
-            // -- Stranger Mode ---------------------------------------------
-            item {
-                SettingCard(
-                    title = "🕵️ Stranger Mode",
-                    subtitle = "Hides all apps except whitelisted ones in drawer"
-                ) {
-                    Row(Modifier.fillMaxWidth(),
-                        Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column {
-                            Text("Stranger Mode", fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-                            Text("Toggle on/off — configure whitelist below", fontSize = 11.sp, color = Color.Gray)
-                        }
-                        Switch(
-                            checked = strangerMode,
-                            onCheckedChange = { on ->
-                                strangerMode = on
-                                context.setStrangerMode(on)
-                                // Immediately reload app list via broadcast so no force-stop needed
-                                context.sendBroadcast(android.content.Intent("neth.iecal.questphone.RELOAD_APP_LIST"))
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFF00BCD4),
-                                checkedTrackColor = Color(0xFF00BCD4).copy(alpha = 0.3f))
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Button(
-                        onClick = { navController.navigate(RootRoute.StrangerModeSettings.route) { launchSingleTop = true } },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Configure Whitelist →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            // -- Jarvis Voice ----------------------------------------------
-            item {
-                SettingCard(
-                    title = "Jarvis Voice",
-                    subtitle = "Wake word activates Google Assistant"
-                ) {
-                    Row(Modifier.fillMaxWidth(),
-                        Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column {
-                            Text("Jarvis Listener", fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-                            Text("Wake word: \"${context.getSharedPreferences("onboard", 0)
-                                .getString("jarvis_word","jarvis")}\"",
-                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = jarvisActive,
-                            onCheckedChange = { on ->
-                                if (on) {
-                                    val hasMic = ContextCompat.checkSelfPermission(
-                                        context, Manifest.permission.RECORD_AUDIO
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (hasMic) {
-                                        jarvisActive = true
-                                        context.startService(Intent(context, AppBlockerService::class.java).apply { action = ACTION_JARVIS_START })
-                                    } else {
-                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                } else {
-                                    jarvisActive = false
-                                    context.startService(Intent(context, AppBlockerService::class.java).apply { action = ACTION_JARVIS_STOP })
-                                }
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Button(
-                        onClick = { navController.navigate(RootRoute.CustomVoiceActionsSettings.route) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Custom Voice Commands →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            // -- Study Quota -----------------------------------------------
-            item {
-                SettingCard(
-                    title = "📚 Study Quota",
-                    subtitle = "Block all apps next day if study target not met"
-                ) {
-                    Button(
-                        onClick = { navController.navigate(RootRoute.StudyQuotaSettings.route) { launchSingleTop = true } },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Configure Study Quota →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            // -- Hidden Apps -----------------------------------------------
-            item {
-                SettingCard(
-                    title = "🙈 Hidden Apps",
-                    subtitle = "Manage apps hidden from the launcher drawer"
-                ) {
-                    val count = hiddenPackages.value.size
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Text(
-                            if (count == 0) "No hidden apps" else "$count app${if (count == 1) "" else "s"} hidden",
-                            fontSize = 13.sp, color = if (count == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                        )
-                        Button(
-                            onClick = { navController.navigate(RootRoute.HiddenAppsSettings.route) { launchSingleTop = true } },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                        ) { Text("Manage →", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp) }
-                    }
-                }
-            }
-
-            // -- App Locker ------------------------------------------------
-            item {
-                SettingCard(
-                    title = "🔒 App Locker",
-                    subtitle = "Lock apps behind a PIN — blocks access from anywhere"
-                ) {
-                    Button(
-                        onClick = { navController.navigate(RootRoute.AppLockerSettings.route) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Manage Locked Apps →", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp) }
-                }
-            }
-
-            // -- App Vault -------------------------------------------------
-            item {
-                SettingCard(
-                    title = "🔐 App Vault",
-                    subtitle = "Hide apps inside a fake Calculator. Enter secret code + = to access"
-                ) {
-                    Button(
-                        onClick = { navController.navigate(RootRoute.AppVaultSettings.route) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Manage Vault →", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp) }
-                }
-            }
-
-            // -- JSON Quest Converter --------------------------------------
-            item {
-                SettingCard(
-                    title = "🗂️ JSON Quest Converter",
-                    subtitle = "Convert quest images/JSON into QuestPhone quests"
-                ) {
-                    Button(
-                        onClick = { navController.navigate(RootRoute.JsonQuestConverter.route) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Open Quest Converter →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            // -- GitHub Sync -------------------------------------------
-            item {
-                SettingCard(
-                    title = "☁️ GitHub Sync",
-                    subtitle = "Auto-sync quests and progress to your GitHub repo"
-                ) {
-                    Button(
-                        onClick = { navController.navigate(RootRoute.GitHubSync.route) { launchSingleTop = true } },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Configure GitHub Sync →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            // -- WiFi Sync -------------------------------------------------
-            item {
-                SettingCard(
-                    title = "📡 WiFi Sync",
-                    subtitle = "Sync data between devices on the same network"
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(),
-                            Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text(
-                                if (serverRunning) "● Running · $deviceIp:45678"
-                                else "○ Server Stopped",
-                                color = if (serverRunning) Color(0xFF4CAF50) else Color.Gray,
-                                fontSize = 13.sp
-                            )
-                            TextButton(onClick = {
-                                if (serverRunning) syncVm.stopServer() else syncVm.startServer()
-                            }) { Text(if (serverRunning) "Stop" else "Start") }
-                        }
-                        OutlinedTextField(
-                            value = targetIp, onValueChange = { targetIp = it },
-                            label = { Text("Target Device IP") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { syncVm.syncFrom(targetIp.trim()) },
-                                enabled = targetIp.isNotBlank(),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("⬇ Pull") }
-                            Button(
-                                onClick = { syncVm.pushTo(targetIp.trim()) },
-                                enabled = targetIp.isNotBlank(),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("⬆ Push") }
-                        }
-                        val msg = when (val s = syncState) {
-                            is SyncState.Success -> s.message
-                            is SyncState.Error -> s.message
-                            is SyncState.Syncing -> "Syncing…"
-                            else -> ""
-                        }
-                        if (msg.isNotEmpty()) Text(msg, fontSize = 12.sp, color = Color.Gray)
-                    }
-                }
-            }
-
-            item {
-                Text(
-                    text = "AI & SYNC",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
-                    letterSpacing = 1.5.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
-                )
-            }
-            item {
-                val kaiModels = neth.iecal.questphone.core.ai.KAI_MODELS
-                var selectedModel by remember { mutableStateOf(settingsVm.userRepository.userInfo.aiModel) }
-                var selectedAvatar by remember { mutableIntStateOf(settingsVm.userRepository.userInfo.aiAvatarIndex) }
-                var coinCost by remember { mutableIntStateOf(settingsVm.userRepository.userInfo.aiCoinCostPerMin) }
-                var assistantPkg by remember { mutableStateOf(settingsVm.userRepository.userInfo.aiAssistantPackage) }
-
-                SettingCard(
-                    title = "Kai — AI Companion",
-                    subtitle = "Active: ${kaiModels.firstOrNull { it.first == selectedModel }?.second ?: selectedModel}"
-                ) {
-                    // Open chat button
-                    Button(
-                        onClick = { try { navController.navigate(RootRoute.GemmaChat.route) { launchSingleTop = true } } catch (_: Exception) {} },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Open Kai Chat →", color = MaterialTheme.colorScheme.onPrimary) }
-
-                    Spacer(Modifier.height(4.dp))
-
-                    // AI Memory Trainer button
-                    Button(
-                        onClick = { try { navController.navigate(RootRoute.AiMemoryTrainer.route) { launchSingleTop = true } } catch (_: Exception) {} },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("AI Memory Trainer →", color = MaterialTheme.colorScheme.onPrimary) }
-
-
-                    Spacer(Modifier.height(8.dp))
-                    // Quick nav: Quest Plan Generator (the model selector is shown inline below)
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.QuestPlanGenerator.route) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Quest Plan Generator →", color = MaterialTheme.colorScheme.primary) }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // Avatar picker
-                    Text("Avatar", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f), fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(6.dp))
-                    val kaiAvatarNames = neth.iecal.questphone.app.screens.etc.KAI_AVATAR_NAMES
-                    androidx.compose.foundation.lazy.LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        itemsIndexed(kaiAvatarNames) { idx, name ->
-                            val isSelected = selectedAvatar == idx
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background)
-                                    .border(1.dp, if (isSelected) Color(0xFF00BCD4) else Color.Transparent, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        selectedAvatar = idx
-                                        settingsVm.userRepository.userInfo.aiAvatarIndex = idx
-                                        settingsVm.userRepository.saveUserInfo()
-                                    }
-                                    .padding(8.dp)
-                            ) {
-                                neth.iecal.questphone.app.screens.etc.KaiPixelAvatar(
-                                    avatarIndex = idx,
-                                    size = 32.dp
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(name, fontSize = 8.sp, color = if (isSelected) Color(0xFF00BCD4) else Color(0xFF555555))
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // Model selector
-                    Text("AI Model", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f), fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(6.dp))
-                    kaiModels.forEach { (modelId, modelName) ->
-                        val isActive = selectedModel == modelId
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isActive) MaterialTheme.colorScheme.surface else Color.Transparent)
-                                .clickable {
-                                    selectedModel = modelId
-                                    settingsVm.userRepository.userInfo.aiModel = modelId
-                                    settingsVm.userRepository.saveUserInfo()
-                                }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            Arrangement.SpaceBetween, Alignment.CenterVertically
-                        ) {
-                            Text(modelName, fontSize = 13.sp, color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (isActive) Text("Active", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    // Custom model ID input — shown when model not in list OR always accessible
-                    Spacer(Modifier.height(8.dp))
-                    var showCustomModelInput by remember { mutableStateOf(
-                        neth.iecal.questphone.core.ai.KAI_MODELS.none { it.first == selectedModel }
-                    ) }
-                    var customModelId by remember { mutableStateOf(
-                        if (neth.iecal.questphone.core.ai.KAI_MODELS.none { it.first == selectedModel }) selectedModel else ""
-                    ) }
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (showCustomModelInput) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else Color.Transparent)
-                            .clickable { showCustomModelInput = !showCustomModelInput }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        Arrangement.SpaceBetween, Alignment.CenterVertically
-                    ) {
-                        Text("Custom Model ID", fontSize = 13.sp,
-                            color = if (showCustomModelInput) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (showCustomModelInput) "▲" else "▼", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
-                    }
-                    if (showCustomModelInput) {
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = customModelId,
-                            onValueChange = { customModelId = it },
-                            label = { Text("Model ID", fontSize = 12.sp) },
-                            placeholder = { Text("e.g. gemini-2.0-flash", fontSize = 12.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = {
-                                val id = customModelId.trim()
-                                if (id.isNotBlank()) {
-                                    selectedModel = id
-                                    settingsVm.userRepository.userInfo.aiModel = id
-                                    settingsVm.userRepository.saveUserInfo()
-                                }
-                            },
-                            enabled = customModelId.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                        ) { Text("Use This Model", fontWeight = FontWeight.Bold) }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Find model IDs at aistudio.google.com → select a model → API reference tab.",
-                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
-                        )
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // Coin cost per message
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Text("Coins per message", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { if (coinCost > 0) { coinCost--; settingsVm.userRepository.userInfo.aiCoinCostPerMin = coinCost; settingsVm.userRepository.saveUserInfo() } }) {
-                                Text("−", color = MaterialTheme.colorScheme.primary)
-                            }
-                            Text("$coinCost 🪙", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { coinCost++; settingsVm.userRepository.userInfo.aiCoinCostPerMin = coinCost; settingsVm.userRepository.saveUserInfo() }) {
-                                Text("+", color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // API Key field
-                    var apiKeyInput by remember { mutableStateOf(neth.iecal.questphone.core.ai.KaiPrefs.getApiKey(context)) }
-                    var showKey by remember { mutableStateOf(false) }
-                    Text("API Key", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f), fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = apiKeyInput,
-                        onValueChange = { apiKeyInput = it },
-                        label = { Text("Google AI Studio Key") },
-                        placeholder = { Text("AIza...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        visualTransformation = if (showKey)
-                            androidx.compose.ui.text.input.VisualTransformation.None
-                        else
-                            androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        trailingIcon = {
-                            Row {
-                                androidx.compose.material3.TextButton(onClick = { showKey = !showKey }) {
-                                    Text(if (showKey) "Hide" else "Show", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                                }
-                                androidx.compose.material3.TextButton(onClick = {
-                                    neth.iecal.questphone.core.ai.KaiPrefs.saveApiKey(context, apiKeyInput.trim())
-                                }) {
-                                    Text("Save", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                    )
-                    Text(
-                        "⚠️ Key is saved locally. Do NOT sync if using GitHub sync — it will be visible in your repo. Get a key at aistudio.google.com (free).",
-                        fontSize = 10.sp, color = Color(0xFF664400),
-                        modifier = Modifier.padding(top = 3.dp)
-                    )
-
-                    Spacer(Modifier.height(6.dp))
-
-                    // Assistant package override
-                    OutlinedTextField(
-                        value = assistantPkg,
-                        onValueChange = { assistantPkg = it },
-                        label = { Text("Assistant App Package (optional)") },
-                        placeholder = { Text("e.g. com.google.android.apps.bard") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        trailingIcon = {
-                            TextButton(onClick = {
-                                settingsVm.userRepository.userInfo.aiAssistantPackage = assistantPkg.trim()
-                                settingsVm.userRepository.saveUserInfo()
-                            }) { Text("Save", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
-                        }
-                    )
-                    Text("Leave blank to use Kai built-in. Set to Gemini/ChatGPT package to override wake word.",
-                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f), modifier = Modifier.padding(top = 4.dp))
-                }
-            }
-
-            item {
-                Text(
-                    text = "MORE",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
-                    letterSpacing = 1.5.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
-                )
-            }
-            item {
-                SettingCard(
-                    title = "⚔️ Ascension Hall",
-                    subtitle = "Study tracker, battle power, arena, leaderboard, boss battles, quest chains, stats"
-                ) {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.AscensionHall.route) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Open Ascension Hall →", color = MaterialTheme.colorScheme.onSurface) }
-                }
-            }
-
-            item {
-                SettingCard(
-                    title = "Plugin Store",
-                    subtitle = "Browse and install companion apps, add plugins that pair with QuestPhone"
-                ) {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.PluginStore.route) { launchSingleTop = true } },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Open Plugin Store →", color = MaterialTheme.colorScheme.onSurface) }
-                }
-            }
-
-            // -- Game Booster Plugin Card ----------------------------------
-            item {
-                SettingCard(
-                    title = "🎮 Game Booster Plugin",
-                    subtitle = "Set a game launcher app, hide games from the main drawer"
-                ) {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.GameBoosterSettings.route) { launchSingleTop = true } },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Configure Game Booster →", color = MaterialTheme.colorScheme.onSurface) }
-                }
-            }
-
-            item {
-                SettingCard(
-                    title = "🔕 Notifications & Admin",
-                    subtitle = "Block distracting notifications, prevent uninstall"
-                ) {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.NotificationBlockerSettings.route) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Notification Blocker & Device Admin →") }
-                }
-            }
-
-            item {
-                SettingCard(title = "Focus Timer", subtitle = "Pomodoro timer that rewards coins per session") {
-                    Button(
-                        onClick = { try { navController.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true } } catch (_: Exception) {} },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Open Focus Timer →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            item {
-                SettingCard(title = "Notifications", subtitle = "Daily briefing, quest reminders, streak warnings") {
-                    Button(
-                        onClick = { try { navController.navigate(RootRoute.QuestNotifications.route) { launchSingleTop = true } } catch (_: Exception) {} },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Notification Settings →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            item {
-                SettingCard(title = "Stat Settings", subtitle = "Rename Strength / Intelligence / Focus / Discipline") {
-                    Button(
-                        onClick = { try { navController.navigate(RootRoute.StatSettings.route) { launchSingleTop = true } } catch (_: Exception) {} },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    ) { Text("Rename Stats →", color = MaterialTheme.colorScheme.onPrimary) }
-                }
-            }
-
-            item {
-                SettingCard(
-                    title = "Crash Log",
-                    subtitle = "View last crash details for debugging"
-                ) {
-                    Button(
-                        onClick = { try { navController.navigate(RootRoute.CrashLog.route) { launchSingleTop = true } } catch (_: Exception) {} },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)
-                    ) { Text("View Crash Log", color = MaterialTheme.colorScheme.onErrorContainer) }
-                }
-            }
-
-            // ── DISCIPLINE ─────────────────────────────────────────────────
-            item {
-                SettingCard(
-                    title = "Lockdown Escalation",
-                    subtitle = "Lockdown escalation, panic button cooldown"
-                ) {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.LockdownSettings.route) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Lockdown Escalation Settings →", color = MaterialTheme.colorScheme.primary) }
-                }
-            }
-
-            // ── RPG MODE ──────────────────────────────────────────────────
-            item {
-                SettingCard(
-                    title = "RPG Mode",
-                    subtitle = "Rename UI labels to RPG terms. Off by default."
-                ) {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.RpgSettings.route) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("RPG Mode Settings →", color = MaterialTheme.colorScheme.primary) }
-
-                }
-            }
-
-            // ── KAI PERSONALITY ───────────────────────────────────────────
-            item {
-                SettingCard(
-                    title = "Kai Personality",
-                    subtitle = "Friendly Coach, Strict Sensei, Rival, Philosopher, Anime"
-                ) {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.KaiPersonality.route) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Choose Kai's Personality →", color = MaterialTheme.colorScheme.primary) }
-                }
-            }
-
-            // ── Check for Update ────────────────────────────────────
-            item {
-                val context = androidx.compose.ui.platform.LocalContext.current
-                val scope = rememberCoroutineScope()
-                var updateState by remember { mutableStateOf<String?>(null) }
-                var checking by remember { mutableStateOf(false) }
-                var pendingUpdate by remember { mutableStateOf<neth.iecal.questphone.backed.update.UpdateInfo?>(null) }
-                var downloading by remember { mutableStateOf(false) }
-                var progress by remember { mutableIntStateOf(0) }
-                val cached = remember { neth.iecal.questphone.backed.update.AppUpdater.isCached(context) }
-
-                val ctx = androidx.compose.ui.platform.LocalContext.current
-                var hasRunCommandPerm by remember {
-                    mutableStateOf(neth.iecal.questphone.core.utils.termux.TermuxIntegration.hasRunCommandPermission(ctx))
-                }
-                val runCommandPermLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
-                ) { granted -> hasRunCommandPerm = granted }
-                val termuxInstalled = remember {
-                    neth.iecal.questphone.core.utils.termux.TermuxIntegration.isTermuxInstalled(ctx)
-                }
-
-                SettingCard(
-                    title = "💻 Termux",
-                    subtitle = if (!termuxInstalled) "Termux isn't installed"
-                    else if (!hasRunCommandPerm) "Setup required — see steps below"
-                    else "Ready — commands run via RUN_COMMAND intent"
-                ) {
-                    Column {
-                        if (!termuxInstalled) {
-                            Text(
-                                "Install Termux from F-Droid first, then come back here.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
-                            )
-                        } else {
-                            if (!hasRunCommandPerm) {
-                                Text(
-                                    "1) Grant the permission below.  2) Copy the setup script and run it once inside Termux (it turns on allow-external-apps and creates ~/.shortcuts/questphone.sh).",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                TextButton(
-                                    onClick = {
-                                        runCommandPermLauncher.launch(
-                                            neth.iecal.questphone.core.utils.termux.TermuxIntegration.RUN_COMMAND_PERMISSION
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(0.dp)
-                                ) { Text("Grant RUN_COMMAND permission →", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
-                                TextButton(
-                                    onClick = {
-                                        neth.iecal.questphone.core.utils.termux.TermuxIntegration.copySetupScriptToClipboard(ctx)
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(0.dp)
-                                ) { Text("Copy Termux setup script →", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
-                            }
-                            TextButton(
-                                onClick = {
-                                    neth.iecal.questphone.core.utils.termux.TermuxIntegration.openForegroundSession(ctx)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(0.dp)
-                            ) {
-                                Text("Open Termux →",
-                                    color = androidx.compose.ui.graphics.Color(0xFF39D353),
-                                    fontSize = 13.sp,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                            }
-
-                            Spacer(Modifier.height(4.dp))
-                            var bridgeEnabled by remember {
-                                mutableStateOf(neth.iecal.questphone.core.utils.termux.TermuxIntegration.isBridgeEnabled(ctx))
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Bridge (quests, coins, stats, apps)", fontSize = 13.sp)
-                                    Text(
-                                        "\"questphone\" command in Termux — localhost only",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                                Switch(
-                                    checked = bridgeEnabled,
-                                    onCheckedChange = {
-                                        bridgeEnabled = it
-                                        neth.iecal.questphone.core.utils.termux.TermuxIntegration.setBridgeEnabled(ctx, it)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                SettingCard(title = "🛠 Debug Centre", subtitle = "Test features, reset data, inspect internals") {
-                    TextButton(
-                        onClick = { navController.navigate(RootRoute.DebugCentre.route) },
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text("Open Debug Centre →",
-                            color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-                    }
-                }
-            }
-
-            item {
-                var downloading by remember { mutableStateOf(false) }
-                var progress by remember { mutableIntStateOf(0) }
-                var cached by remember { mutableStateOf(neth.iecal.questphone.backed.update.AppUpdater.isCached(context)) }
-                var pendingUpdate by remember { mutableStateOf<neth.iecal.questphone.backed.update.UpdateInfo?>(null) }
-                var updateState by remember { mutableStateOf<String?>(null) }
-                var checking by remember { mutableStateOf(false) }
-                val scope = rememberCoroutineScope()
-
-                LaunchedEffect(Unit) {
-                    neth.iecal.questphone.backed.update.AppUpdater.clearCacheOnInstallSuccess(context)
-                    cached = neth.iecal.questphone.backed.update.AppUpdater.isCached(context)
-                }
-
-                SettingCard(title = "App Update", subtitle = "Check for a newer version of QuestPhone") {
-                    if (cached && pendingUpdate == null) {
-                        // APK already downloaded — show install button immediately
-                        Text("Update ready to install", fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = { neth.iecal.questphone.backed.update.AppUpdater.triggerInstall(context) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                        ) { Text("Install Now", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
-                    } else if (pendingUpdate != null) {
-                        val update = pendingUpdate!!
-                        Text("v${update.versionName} available", fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        if (update.changelog.isNotBlank()) {
-                            Text(update.changelog, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        if (downloading) {
-                            LinearProgressIndicator(
-                                progress = { progress / 100f },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-                            Text("Downloading... $progress%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                        } else {
-                            Button(
-                                onClick = {
-                                    downloading = true
-                                    scope.launch {
+                                    PermissionActionRow("Usage Access (App Blocker)", hasUsageAccess) {
                                         try {
-                                            neth.iecal.questphone.backed.update.AppUpdater
-                                                .downloadAndInstall(context, update.downloadUrl) { p -> progress = p }
-                                        } catch (_: Exception) { downloading = false }
+                                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        } catch (_: Exception) {}
                                     }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                            ) { Text("Download & Install", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
-                        }
-                    } else {
-                        updateState?.let {
-                            Text(it, fontSize = 12.sp, color = if (it.startsWith("✅")) Color(0xFF4CAF50) else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(4.dp))
-                        }
-                        Button(
-                            onClick = {
-                                checking = true
-                                updateState = null
-                                scope.launch {
-                                    val url = neth.iecal.questphone.backed.sync.RenderSyncPrefs.getServerUrl(context)
-                                    val token = neth.iecal.questphone.backed.sync.RenderSyncPrefs.getSyncToken(context)
-                                    if (url.isBlank() || token.isBlank()) {
-                                        updateState = "⚠️ Configure Auto-Sync server first"
-                                        checking = false
-                                        return@launch
+                                    PermissionActionRow("Display Over Other Apps", hasOverlay) {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        } catch (_: Exception) {}
                                     }
-                                    val update = neth.iecal.questphone.backed.update.AppUpdater
-                                        .checkForUpdate(context, url, token)
-                                    if (update != null) {
-                                        pendingUpdate = update
-                                    } else {
-                                        updateState = "✅ Already on latest version"
+                                    PermissionActionRow("Accessibility (Lock Action)", hasAccessibility) {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        } catch (_: Exception) {}
                                     }
-                                    checking = false
+                                    PermissionActionRow("Battery Keep-Alive", hasBatteryKeepAlive) {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        } catch (_: Exception) {}
+                                    }
+                                    PermissionActionRow("Notifications", hasNotifPerm) {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    }
                                 }
-                            },
-                            enabled = !checking,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                        ) {
-                            Text(if (checking) "Checking..." else "Check for Update", color = MaterialTheme.colorScheme.onPrimary)
+                            }
+                        }
+                    }
+                }
+
+                // 1. LAUNCHER & APPEARANCE
+                if (showLauncher) {
+                    item {
+                        SettingsGroupCard(title = "LAUNCHER & APPEARANCE") {
+                            if (matches(SettingsCategory.LAUNCHER, "customize", "theme", "wallpaper")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Palette,
+                                    title = "Customize & Themes",
+                                    subtitle = "Themes, live wallpaper, fonts and home layout",
+                                    onClick = { navigateSafe(RootRoute.Customize.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.LAUNCHER, "side panel", "order", "shortcuts")) {
+                                SettingsExpandRow(
+                                    icon = Icons.Rounded.ViewSidebar,
+                                    title = "Side Panel Items",
+                                    subtitle = "Toggle visibility and reorder quick icons",
+                                    expanded = sidePanelExpanded,
+                                    onToggle = { sidePanelExpanded = !sidePanelExpanded }
+                                )
+                                AnimatedVisibility(visible = sidePanelExpanded) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
+                                    ) {
+                                        panelOrder.forEachIndexed { idx, key ->
+                                            val isAlwaysOn = key in PANEL_ALWAYS_VISIBLE
+                                            val isVisible = panelVisibility[key] ?: true
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(scheme.background.copy(alpha = 0.6f))
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            if (idx > 0) {
+                                                                val updated = panelOrder.toMutableList()
+                                                                val moved = updated.removeAt(idx)
+                                                                updated.add(idx - 1, moved)
+                                                                panelOrder = updated
+                                                                settingsVm.saveSidePanelOrder(updated)
+                                                            }
+                                                        },
+                                                        enabled = idx > 0,
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(Icons.Rounded.KeyboardArrowUp, null, modifier = Modifier.size(18.dp))
+                                                    }
+                                                    IconButton(
+                                                        onClick = {
+                                                            if (idx < panelOrder.lastIndex) {
+                                                                val updated = panelOrder.toMutableList()
+                                                                val moved = updated.removeAt(idx)
+                                                                updated.add(idx + 1, moved)
+                                                                panelOrder = updated
+                                                                settingsVm.saveSidePanelOrder(updated)
+                                                            }
+                                                        },
+                                                        enabled = idx < panelOrder.lastIndex,
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(Icons.Rounded.KeyboardArrowDown, null, modifier = Modifier.size(18.dp))
+                                                    }
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(key, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                                }
+                                                if (isAlwaysOn) {
+                                                    StatusPill("Pinned", active = true)
+                                                } else {
+                                                    Switch(
+                                                        checked = isVisible,
+                                                        onCheckedChange = { checked ->
+                                                            panelVisibility = panelVisibility.toMutableMap().apply { put(key, checked) }
+                                                            settingsVm.setPanelItemHidden(key, !checked)
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (matches(SettingsCategory.LAUNCHER, "hidden apps", "drawer")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.VisibilityOff,
+                                    title = "Hidden Apps",
+                                    subtitle = "Manage apps hidden from the launcher drawer",
+                                    onClick = { navigateSafe(RootRoute.HiddenAppsSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.LAUNCHER, "widgets")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Widgets,
+                                    title = "Widgets",
+                                    subtitle = "Configure home screen widgets",
+                                    onClick = { navigateSafe(RootRoute.WidgetScreen.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.LAUNCHER, "profile", "account")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Person,
+                                    title = "Profile Settings",
+                                    subtitle = "Name, avatar and player profile details",
+                                    onClick = { navigateSafe(RootRoute.ProfileSettings.route) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. FOCUS & STUDY GUARDRAILS
+                if (showFocus) {
+                    item {
+                        SettingsGroupCard(title = "FOCUS & STUDY GUARDRAILS") {
+                            if (matches(SettingsCategory.FOCUS, "focus", "gatekeeper", "schedule")) {
+                                SettingsToggleRow(
+                                    icon = Icons.Rounded.Shield,
+                                    title = "Focus Gatekeeper",
+                                    subtitle = "Mon–Fri auto-schedule blocks non-study apps",
+                                    checked = focusEnabled,
+                                    onCheckedChange = {
+                                        focusEnabled = it
+                                        context.setFocusSchedulingEnabled(it)
+                                    }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "focus timer", "pomodoro")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Timer,
+                                    title = "Focus Timer",
+                                    subtitle = "Pomodoro sessions that reward coins",
+                                    onClick = { navigateSafe(RootRoute.FocusTimer.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "focus", "history", "session")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.History,
+                                    title = "Focus Session History",
+                                    subtitle = "Past deep work sessions and streaks",
+                                    onClick = { navigateSafe(RootRoute.FocusSessionHistory.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "study quota", "target")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.MenuBook,
+                                    title = "Study Quota",
+                                    subtitle = "Daily study target and next-day enforcement",
+                                    onClick = { navigateSafe(RootRoute.StudyQuotaSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "study tracker", "study")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.School,
+                                    title = "Study Tracker",
+                                    subtitle = "Log study hours and subject progress",
+                                    onClick = { navigateSafe(RootRoute.StudyTracker.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "app time limit", "limit")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.HourglassBottom,
+                                    title = "App Time Limits",
+                                    subtitle = "Per-app daily usage caps",
+                                    onClick = { navigateSafe(RootRoute.AppTimeLimit.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "youtube", "allowance")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.PlayCircle,
+                                    title = "YouTube Allowance",
+                                    subtitle = "Control study vs entertainment YouTube budget",
+                                    onClick = { navigateSafe(RootRoute.YouTubeAllowance.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "screen time", "weekly")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.BarChart,
+                                    title = "Screen Time Stats",
+                                    subtitle = "Daily and weekly device usage breakdown",
+                                    onClick = { navigateSafe(RootRoute.ShowScreentimeStats.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "lockdown", "escalation", "panic")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.GppGood,
+                                    title = "Lockdown Escalation",
+                                    subtitle = "Strict escalation tiers and panic cooldown",
+                                    onClick = { navigateSafe(RootRoute.LockdownSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "notification", "blocker", "admin")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.NotificationsOff,
+                                    title = "Notification Blocker & Admin",
+                                    subtitle = "Mute distracting notifications and uninstall guard",
+                                    onClick = { navigateSafe(RootRoute.NotificationBlockerSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.FOCUS, "game booster", "games")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.SportsEsports,
+                                    title = "Game Booster",
+                                    subtitle = "Dedicated game hub and hide games from drawer",
+                                    onClick = { navigateSafe(RootRoute.GameBoosterSettings.route) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. PRIVACY & VAULT
+                if (showPrivacy) {
+                    item {
+                        SettingsGroupCard(title = "PRIVACY & VAULT") {
+                            if (matches(SettingsCategory.PRIVACY, "stranger", "whitelist")) {
+                                SettingsToggleRow(
+                                    icon = Icons.Rounded.NoAccounts,
+                                    title = "Stranger Mode",
+                                    subtitle = "Hides all apps except your whitelist in drawer",
+                                    checked = strangerMode,
+                                    onCheckedChange = { on ->
+                                        strangerMode = on
+                                        context.setStrangerMode(on)
+                                    }
+                                )
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Checklist,
+                                    title = "Stranger Mode Whitelist",
+                                    subtitle = "Choose apps visible while Stranger Mode is active",
+                                    onClick = { navigateSafe(RootRoute.StrangerModeSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.PRIVACY, "app locker", "pin", "lock")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Lock,
+                                    title = "App Locker",
+                                    subtitle = "Protect selected apps behind a PIN",
+                                    onClick = { navigateSafe(RootRoute.AppLockerSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.PRIVACY, "vault", "calculator")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Calculate,
+                                    title = "Calculator App Vault",
+                                    subtitle = "Hide apps behind a secret calculator code",
+                                    onClick = { navigateSafe(RootRoute.AppVaultSettings.route) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. RPG, QUESTS & ECONOMY
+                if (showRpg) {
+                    item {
+                        SettingsGroupCard(title = "RPG, QUESTS & ECONOMY") {
+                            if (matches(SettingsCategory.RPG, "ascension", "arena", "boss")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    title = "Ascension Hall",
+                                    subtitle = "Battle power, boss battles, quest chains and ranks",
+                                    onClick = { navigateSafe(RootRoute.AscensionHall.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "play hub", "store", "bank")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Explore,
+                                    title = "Play Hub",
+                                    subtitle = "Quick hub for quests, bank and store",
+                                    onClick = { navigateSafe(RootRoute.PlayHub.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "stats hub", "analytics")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Insights,
+                                    title = "Stats Hub",
+                                    subtitle = "Productivity score, history and streaks",
+                                    onClick = { navigateSafe(RootRoute.StatsHub.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "rpg mode", "labels")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Tune,
+                                    title = "RPG Mode",
+                                    subtitle = "Switch UI terminology to RPG style",
+                                    onClick = { navigateSafe(RootRoute.RpgSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "stat settings", "rename")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.EditAttributes,
+                                    title = "Stat Settings",
+                                    subtitle = "Rename Strength, Intelligence, Focus and Discipline",
+                                    onClick = { navigateSafe(RootRoute.StatSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "coin", "reward", "ratio")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.MonetizationOn,
+                                    title = "Coin Reward Ratio",
+                                    subtitle = "Tune coin rewards per quest difficulty",
+                                    onClick = { navigateSafe(RootRoute.SetCoinRewardRatio.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "coin", "transaction", "log")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.ReceiptLong,
+                                    title = "Coin Transaction Log",
+                                    subtitle = "Audit earned and spent coins",
+                                    onClick = { navigateSafe(RootRoute.CoinTransactionLog.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "quest", "notifications", "reminder")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.NotificationsActive,
+                                    title = "Quest Notifications",
+                                    subtitle = "Daily reminders and streak alerts",
+                                    onClick = { navigateSafe(RootRoute.QuestNotifications.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.RPG, "json", "converter", "import")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.DataObject,
+                                    title = "JSON Quest Converter",
+                                    subtitle = "Import structured JSON quests into QuestPhone",
+                                    onClick = { navigateSafe(RootRoute.JsonQuestConverter.route) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 5. SYNC, BACKUP & PLUGINS
+                if (showSync) {
+                    item {
+                        SettingsGroupCard(title = "SYNC, BACKUP & PLUGINS") {
+                            if (matches(SettingsCategory.SYNC, "backup", "restore", "export")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Backup,
+                                    title = "Backup & Restore",
+                                    subtitle = "Export or restore local QuestPhone data",
+                                    onClick = { navigateSafe(RootRoute.BackupRestore.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.SYNC, "github", "sync")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.CloudSync,
+                                    title = "GitHub Sync",
+                                    subtitle = "Sync quests and progress to your GitHub repo",
+                                    onClick = { navigateSafe(RootRoute.GitHubSync.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.SYNC, "wifi", "sync", "lan")) {
+                                SettingsExpandRow(
+                                    icon = Icons.Rounded.Wifi,
+                                    title = "WiFi Sync",
+                                    subtitle = if (serverRunning) "Server active on $deviceIp" else "Sync directly between devices on local WiFi",
+                                    expanded = wifiSyncExpanded,
+                                    onToggle = { wifiSyncExpanded = !wifiSyncExpanded }
+                                )
+                                AnimatedVisibility(visible = wifiSyncExpanded) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Local Sync Server ($deviceIp)", fontSize = 12.sp, color = scheme.onSurface.copy(alpha = 0.75f))
+                                            Switch(
+                                                checked = serverRunning,
+                                                onCheckedChange = { if (serverRunning) syncVm.stopServer() else syncVm.startServer() }
+                                            )
+                                        }
+                                        OutlinedTextField(
+                                            value = targetIp,
+                                            onValueChange = { targetIp = it },
+                                            label = { Text("Target Device IP") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { syncVm.syncFrom(targetIp.trim()) },
+                                                enabled = targetIp.isNotBlank(),
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Pull") }
+                                            Button(
+                                                onClick = { syncVm.pushTo(targetIp.trim()) },
+                                                enabled = targetIp.isNotBlank(),
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Push") }
+                                        }
+                                        when (val st = syncState) {
+                                            is SyncState.Success -> Text(st.message, fontSize = 12.sp, color = Color(0xFF4CAF50))
+                                            is SyncState.Error -> Text(st.message, fontSize = 12.sp, color = scheme.error)
+                                            else -> {}
+                                        }
+                                    }
+                                }
+                            }
+                            if (matches(SettingsCategory.SYNC, "plugin", "store")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Extension,
+                                    title = "Plugin Store",
+                                    subtitle = "Browse companion apps and plugins",
+                                    onClick = { navigateSafe(RootRoute.PluginStore.route) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 6. MY LIFE & TOOLS
+                if (showLife) {
+                    item {
+                        SettingsGroupCard(title = "MY LIFE & TOOLS") {
+                            if (matches(SettingsCategory.LIFE, "my life", "panel")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Dashboard,
+                                    title = "My Life Settings",
+                                    subtitle = "Configure personal dashboard cards",
+                                    onClick = { navigateSafe(RootRoute.MyLifeSettings.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.LIFE, "notes", "markdown")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Description,
+                                    title = "Notes",
+                                    subtitle = "Open built-in workspace notes",
+                                    onClick = { navigateSafe(RootRoute.NotesList.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.LIFE, "flashcards", "anki", "decks")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Style,
+                                    title = "Flashcards",
+                                    subtitle = "Spaced repetition decks and review sessions",
+                                    onClick = { navigateSafe(RootRoute.DeckList.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.LIFE, "people", "contacts", "database")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Groups,
+                                    title = "People Database",
+                                    subtitle = "Personal notes and reminders about people",
+                                    onClick = { navigateSafe(RootRoute.PeopleDatabase.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.LIFE, "termux", "bridge", "terminal")) {
+                                SettingsExpandRow(
+                                    icon = Icons.Rounded.Terminal,
+                                    title = "Termux Integration",
+                                    subtitle = if (!termuxInstalled) "Termux not installed"
+                                    else if (!hasRunCommandPerm) "Grant RUN_COMMAND permission"
+                                    else "Connected via RUN_COMMAND & localhost bridge",
+                                    expanded = termuxExpanded,
+                                    onToggle = { termuxExpanded = !termuxExpanded }
+                                )
+                                AnimatedVisibility(visible = termuxExpanded) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
+                                    ) {
+                                        if (!termuxInstalled) {
+                                            Text(
+                                                "Install Termux from F-Droid to enable commands and the localhost bridge.",
+                                                fontSize = 12.sp,
+                                                color = scheme.onSurface.copy(alpha = 0.65f)
+                                            )
+                                        } else {
+                                            if (!hasRunCommandPerm) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Button(
+                                                        onClick = {
+                                                            runCommandPermLauncher.launch(
+                                                                neth.iecal.questphone.core.utils.termux.TermuxIntegration.RUN_COMMAND_PERMISSION
+                                                            )
+                                                        },
+                                                        modifier = Modifier.weight(1f)
+                                                    ) { Text("Grant Permission", fontSize = 12.sp) }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            neth.iecal.questphone.core.utils.termux.TermuxIntegration.copySetupScriptToClipboard(context)
+                                                        },
+                                                        modifier = Modifier.weight(1f)
+                                                    ) { Text("Copy Script", fontSize = 12.sp) }
+                                                }
+                                            }
+                                            var bridgeEnabled by remember {
+                                                mutableStateOf(neth.iecal.questphone.core.utils.termux.TermuxIntegration.isBridgeEnabled(context))
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("Localhost Bridge", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                                    Text(
+                                                        "Enables questphone CLI inside Termux",
+                                                        fontSize = 11.sp,
+                                                        color = scheme.onSurface.copy(alpha = 0.6f)
+                                                    )
+                                                }
+                                                Switch(
+                                                    checked = bridgeEnabled,
+                                                    onCheckedChange = {
+                                                        bridgeEnabled = it
+                                                        neth.iecal.questphone.core.utils.termux.TermuxIntegration.setBridgeEnabled(context, it)
+                                                    }
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    neth.iecal.questphone.core.utils.termux.TermuxIntegration.openForegroundSession(context)
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("Open Termux Session", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 7. SYSTEM & DIAGNOSTICS
+                if (showSystem) {
+                    item {
+                        val isAssistant = remember(refreshTick) { isSetAsAssistantApp(context) }
+                        SettingsGroupCard(title = "SYSTEM & DIAGNOSTICS") {
+                            if (matches(SettingsCategory.SYSTEM, "assistant", "role")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Assistant,
+                                    title = "Digital Assistant Role",
+                                    subtitle = if (isAssistant) "QuestPhone is your default assistant" else "Optional system assistant role",
+                                    badge = if (isAssistant) "Active" else null,
+                                    onClick = { openAssistantSettings(context) }
+                                )
+                            }
+                            if (matches(SettingsCategory.SYSTEM, "setup", "wizard", "onboard")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.AutoFixHigh,
+                                    title = "Run Setup Wizard",
+                                    subtitle = "Re-open onboarding manually if desired",
+                                    onClick = { navigateSafe(RootRoute.OnBoard.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.SYSTEM, "debug", "internals")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.BugReport,
+                                    title = "Debug Centre",
+                                    subtitle = "Inspect internals and test utilities",
+                                    onClick = { navigateSafe(RootRoute.DebugCentre.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.SYSTEM, "crash", "log")) {
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.ErrorOutline,
+                                    title = "Crash Log",
+                                    subtitle = "View latest crash trace for debugging",
+                                    onClick = { navigateSafe(RootRoute.CrashLog.route) }
+                                )
+                            }
                         }
                     }
                 }
             }
-
-            item { Spacer(Modifier.height(32.dp)) }
         }
-        } // close Column
     }
 }
 
 @Composable
-private fun SettingCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+private fun TonalIconBadge(icon: ImageVector, tint: Color) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun StatusPill(text: String, active: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    Column(
+    val bg = if (active) Color(0xFF2E7D32).copy(alpha = 0.18f) else scheme.primary.copy(alpha = 0.12f)
+    val fg = if (active) Color(0xFF4CAF50) else scheme.primary
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg)
+    }
+}
+
+@Composable
+private fun PermissionActionRow(label: String, granted: Boolean, onGrant: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surface)
-            .border(1.dp, scheme.primary.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(scheme.background.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-            Text(subtitle, fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.5f))
+        Text(label, fontSize = 13.sp, color = scheme.onSurface, modifier = Modifier.weight(1f))
+        if (granted) {
+            StatusPill("Granted", active = true)
+        } else {
+            FilledTonalButton(
+                onClick = onGrant,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(30.dp)
+            ) {
+                Text("Grant", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        content()
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            color = scheme.primary.copy(alpha = 0.85f),
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.surface)
+                .border(1.dp, scheme.outline.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    badge: String? = null,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        TonalIconBadge(icon, scheme.primary)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = scheme.onSurface.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (badge != null) {
+            StatusPill(badge, active = true)
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = scheme.onSurface.copy(alpha = 0.4f),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsExpandRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        TonalIconBadge(icon, scheme.primary)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = scheme.onSurface.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = scheme.onSurface.copy(alpha = 0.5f),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        TonalIconBadge(icon, scheme.primary)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = scheme.onSurface.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

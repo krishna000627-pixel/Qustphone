@@ -100,8 +100,6 @@ import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.app.theme.smoothRed
 import neth.iecal.questphone.core.focus.*
 import neth.iecal.questphone.core.services.AppBlockerService
-import neth.iecal.questphone.core.services.ACTION_JARVIS_START
-import neth.iecal.questphone.core.services.ACTION_JARVIS_STOP
 import neth.iecal.questphone.core.services.LockScreenService
 import neth.iecal.questphone.core.services.performLockScreenAction
 import neth.iecal.questphone.core.utils.managers.QuestHelper
@@ -142,13 +140,9 @@ fun HomeScreen(
             SidePanelItem(nethical.questphone.data.R.drawable.quest_adderpng, { navController?.navigate(RootRoute.AddNewQuest.route) { launchSingleTop = true } }, "Add Quest"),
             SidePanelItem(R.drawable.profile_d, { navController?.navigate(RootRoute.Profile.route) { launchSingleTop = true } }, "Profile"),
             SidePanelItem(nethical.questphone.data.R.drawable.quest_analytics, { navController?.navigate(RootRoute.ListAllQuest.route) { launchSingleTop = true } }, "Quest Analytics"),
-            SidePanelItem(R.drawable.baseline_info_24, {
-                val ctx = navController?.context ?: return@SidePanelItem
-                val jarvisDefault = ctx.getSharedPreferences("jarvis_prefs", android.content.Context.MODE_PRIVATE)
-                    .getBoolean("use_jarvis_as_default", false)
-                val route = if (jarvisDefault) RootRoute.Jarvis.route else RootRoute.GemmaChat.route
-                navController?.navigate(route) { launchSingleTop = true }
-            }, "AI Chat"),
+            SidePanelItem(R.drawable.baseline_timer_24, {
+                navController?.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true }
+            }, "Focus Timer"),
             SidePanelItem(R.drawable.quest_manage_settings, { navController?.navigate(RootRoute.LauncherSettings.route) { launchSingleTop = true } }, "Settings")
         )
     }
@@ -196,12 +190,7 @@ fun HomeScreen(
         viewModel.filterQuests()
     }
 
-    DisposableEffect(Unit) {
-        try { context.startService(AndroidIntent(context, AppBlockerService::class.java).apply { action = ACTION_JARVIS_START }) } catch (_: Exception) {}
-        onDispose {
-            try { context.startService(AndroidIntent(context, AppBlockerService::class.java).apply { action = ACTION_JARVIS_STOP }) } catch (_: Exception) {}
-        }
-    }
+
 
     // Consume back press on home screen — navigating to HomeScreen from HomeScreen
     // causes a full recompose/reload. As the launcher root, back should do nothing.

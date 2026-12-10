@@ -17,18 +17,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import neth.iecal.questphone.core.ai.LocalLlmEngine
-import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -45,8 +38,6 @@ import neth.iecal.questphone.core.focus.STUDY_WHITELIST
 import neth.iecal.questphone.backed.repositories.QuestRepositoryEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
-import neth.iecal.questphone.core.ai.GemmaRepository
-import neth.iecal.questphone.core.ai.GemmaRepositoryEntryPoint
 import nethical.questphone.core.core.utils.getCurrentDate
 import nethical.questphone.core.core.utils.managers.getKeyboards
 import nethical.questphone.core.core.utils.managers.reloadApps
@@ -57,14 +48,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import neth.iecal.questphone.backed.sync.RenderSyncManager
-import neth.iecal.questphone.backed.sync.RenderSyncPrefs
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import okio.ByteString
 
 // Actions that used to target the separate JarvisListenerService.
 // Kept identical so existing call sites only need a class-name swap.
@@ -96,40 +79,12 @@ class AppBlockerService : Service() {
         ).pluginStoreRepository()
     }
 
-    // --- Merged from JarvisListenerService: keeps both features under one
-    // foreground service so only one ongoing notification is ever shown. ---
     private val questRepository: neth.iecal.questphone.backed.repositories.QuestRepository by lazy {
         dagger.hilt.android.EntryPointAccessors.fromApplication(
             applicationContext,
             neth.iecal.questphone.backed.repositories.QuestRepositoryEntryPoint::class.java
         ).questRepository()
     }
-    private val gemmaRepository: GemmaRepository by lazy {
-        dagger.hilt.android.EntryPointAccessors.fromApplication(
-            applicationContext,
-            GemmaRepositoryEntryPoint::class.java
-        ).gemmaRepository()
-    }
-    private var jarvisRecognizer: SpeechRecognizer? = null
-    private var jarvisTts: TextToSpeech? = null
-    private var jarvisTtsReady = false
-    private var jarvisContinuousMode = false
-    @Volatile private var jarvisIsSpeaking = false
-    private val jarvisScope = kotlinx.coroutines.CoroutineScope(
-        kotlinx.coroutines.Dispatchers.Main + kotlinx.coroutines.SupervisorJob()
-    )
-    @Volatile private var jarvisListening = false
-
-    // ── Live-sync WebSocket ───────────────────────────────────────────────────
-    private val wsScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var wsClient: OkHttpClient? = null
-    private var wsSocket: WebSocket? = null
-    @Volatile private var wsConnected = false
-    private var wsReconnectJob: Job? = null
-    private var wsBackoffMs = 2_000L          // starts at 2 s, caps at 5 min
-    private val WS_BACKOFF_MAX_MS = 300_000L
-    private val WS_URL = "wss://questphone-sync.onrender.com/sync/live"
-    // ─────────────────────────────────────────────────────────────────────────
 
     // Default locked apps - will be overridden by saved preferences
     private val lockedApps = mutableSetOf<String>()
@@ -178,8 +133,6 @@ class AppBlockerService : Service() {
 
         startMonitoringApps()
         AppBlockerServiceInfo.appBlockerService = this
-        jarvisInitTts()
-        wsConnect()
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -204,7 +157,6 @@ class AppBlockerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        jarvisHandleAction(intent?.action)
         return START_STICKY
     }
 
@@ -221,14 +173,6 @@ class AppBlockerService : Service() {
 
         unregisterReceiver(refreshReceiver)
 
-        // WebSocket cleanup
-        wsDisconnect()
-        wsScope.cancel()
-
-        // Jarvis cleanup
-        jarvisContinuousMode = false
-        jarvisDestroyRecognizer()
-        jarvisTts?.stop(); jarvisTts?.shutdown(); jarvisTts = null
     }
 
     private fun createNotificationChannel() {
@@ -249,13 +193,8 @@ class AppBlockerService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOngoing(true)
 
-        if (jarvisListening) {
-            builder.setContentTitle("Protecting your time")
-                .setContentText("Kai is listening · say your wake word")
-        } else {
-            builder.setContentTitle("Protecting your time")
-                .setContentText("QuestPhone is active")
-        }
+        builder.setContentTitle("QuestPhone Active")
+            .setContentText("Protecting your focus")
 
         // Create a PendingIntent for when the notification is tapped
         val notificationIntent = Intent(this, MainActivity::class.java)
@@ -268,347 +207,9 @@ class AppBlockerService : Service() {
         return builder.build()
     }
 
-    /** Re-renders the single shared notification to reflect current state
-     * (called whenever Kai starts/stops listening) instead of starting a
-     * second foreground notification. */
-    private fun refreshNotification() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTIFICATION_ID, createNotification())
-    }
-
     private fun startMonitoringApps() {
         handler.post(appMonitorRunnable)
     }
-
-    // ── Live-sync WebSocket implementation ───────────────────────────────────
-
-    /** Opens (or re-opens) the WebSocket to the Render sync server.
-     *  Called from onCreate and from the reconnect loop. */
-    private fun wsConnect() {
-        if (!RenderSyncPrefs.isEnabled(applicationContext)) return
-
-        wsClient = OkHttpClient.Builder()
-            .pingInterval(30, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
-
-        val token  = RenderSyncPrefs.getSyncToken(applicationContext)
-        val userId = RenderSyncPrefs.getUserId(applicationContext)
-
-        val request = Request.Builder()
-            .url(WS_URL)
-            .addHeader("x-sync-token", token)
-            .addHeader("x-device-id", userId)
-            .build()
-
-        wsSocket = wsClient!!.newWebSocket(request, object : WebSocketListener() {
-
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                wsConnected = true
-                wsBackoffMs  = 2_000L          // reset backoff on successful connect
-                wsReconnectJob?.cancel()
-                Log.d(TAG, "WS: connected to $WS_URL")
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                Log.d(TAG, "WS: message → $text")
-                // Any message from the server means the other device pushed new data.
-                // Fire a pull() so this device catches up immediately.
-                wsTriggerPull()
-            }
-
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                Log.d(TAG, "WS: binary message (${bytes.size} bytes)")
-                wsTriggerPull()
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                wsConnected = false
-                Log.w(TAG, "WS: failure — ${t.message}; reconnecting in ${wsBackoffMs}ms")
-                wsScheduleReconnect()
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                wsConnected = false
-                Log.d(TAG, "WS: closed ($code $reason)")
-                if (code != 1000) wsScheduleReconnect()
-            }
-        })
-    }
-
-    /** Gracefully closes the current socket without scheduling a reconnect. */
-    private fun wsDisconnect() {
-        wsReconnectJob?.cancel()
-        wsSocket?.close(1000, "Service destroyed")
-        wsSocket = null
-        wsClient?.dispatcher?.executorService?.shutdown()
-        wsClient = null
-        wsConnected = false
-    }
-
-    /** Exponential-backoff reconnect loop (coroutine, cancelled on clean close). */
-    private fun wsScheduleReconnect() {
-        wsReconnectJob?.cancel()
-        wsReconnectJob = wsScope.launch {
-            delay(wsBackoffMs)
-            if (!isActive) return@launch
-            wsBackoffMs = minOf(wsBackoffMs * 2, WS_BACKOFF_MAX_MS)
-            Log.d(TAG, "WS: attempting reconnect…")
-            wsConnect()
-        }
-    }
-
-    /** Calls RenderSyncManager.pull() on IO; safe to call from any thread. */
-    private fun wsTriggerPull() {
-        wsScope.launch {
-            try {
-                val qRepo = EntryPointAccessors
-                    .fromApplication(applicationContext, QuestRepositoryEntryPoint::class.java)
-                    .questRepository()
-                val result = RenderSyncManager.pull(applicationContext, userRepository, qRepo)
-                Log.d(TAG, "WS pull result: $result")
-            } catch (e: Exception) {
-                Log.e(TAG, "WS pull failed: ${e.message}")
-            }
-        }
-    }
-
-    // ── end Live-sync WebSocket ───────────────────────────────────────────────
-
-    // ───────────────────────── Jarvis (Kai) — merged in ─────────────────────────
-
-    private fun jarvisInitTts() {
-        jarvisTts = TextToSpeech(this) { status ->
-            jarvisTtsReady = status == TextToSpeech.SUCCESS
-            if (jarvisTtsReady) {
-                jarvisTts?.language = java.util.Locale.US
-                jarvisTts?.setSpeechRate(0.95f)
-                jarvisTts?.setPitch(1.0f)
-                jarvisTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        jarvisIsSpeaking = false
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            if (jarvisContinuousMode) jarvisStartOneListen()
-                        }, 400L)
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {}
-                })
-            }
-        }
-    }
-
-    private fun jarvisSpeak(text: String) {
-        if (!jarvisTtsReady) return
-        val clean = text
-            .replace(Regex("[*_#`~>]"), "")
-            .replace(Regex("[\uD83C-\uDBFF\uDC00-\uDFFF]+"), "")
-            .replace(Regex("\\s+"), " ").trim().take(300)
-        try { jarvisRecognizer?.stopListening() } catch (_: Exception) {}
-        try { jarvisRecognizer?.cancel() } catch (_: Exception) {}
-        jarvisIsSpeaking = true
-        jarvisTts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "kai_${System.currentTimeMillis()}")
-    }
-
-    private fun jarvisSetupRecognizer() {
-        jarvisDestroyRecognizer()
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) return
-        jarvisRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onResults(results: android.os.Bundle?) {
-                    val matches = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?: run {
-                            if (jarvisContinuousMode) jarvisScheduleNextListen() else jarvisStopListening()
-                            return
-                        }
-                    jarvisHandleVoiceResults(matches)
-                    if (jarvisContinuousMode && !jarvisIsSpeaking) jarvisScheduleNextListen(1500L)
-                    else jarvisStopListening()
-                }
-                override fun onError(error: Int) {
-                    if (jarvisContinuousMode) jarvisScheduleNextListen(2000L) else jarvisStopListening()
-                }
-                override fun onReadyForSpeech(p: android.os.Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(v: Float) {}
-                override fun onBufferReceived(b: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(b: android.os.Bundle?) {}
-                override fun onEvent(t: Int, b: android.os.Bundle?) {}
-            })
-        }
-    }
-
-    private fun jarvisScheduleNextListen(delayMs: Long = 500L) {
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (jarvisContinuousMode) jarvisStartOneListen()
-        }, delayMs)
-    }
-
-    private fun jarvisStartOneListen() {
-        if (jarvisRecognizer == null) jarvisSetupRecognizer()
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES, true)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.US.toLanguageTag())
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 300L)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-        }
-        try { jarvisRecognizer?.startListening(intent) } catch (_: Exception) {}
-    }
-
-    private fun jarvisHandleVoiceResults(matches: List<String>) {
-        val u = userRepository.userInfo
-        val wakeWord = u.jarvisWakeWord.ifBlank { "kai" }
-
-        for (text in matches) {
-            val lower = text.lowercase()
-
-            for (action in u.customVoiceActions) {
-                if (action.phrase.isNotBlank() && lower.contains(action.phrase.lowercase())) {
-                    try {
-                        packageManager.getLaunchIntentForPackage(action.packageName)
-                            ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                            ?.let { startActivity(it) }
-                    } catch (_: Exception) {}
-                    return
-                }
-            }
-
-            if (!lower.contains(wakeWord)) continue
-
-            val assistantPkg = u.aiAssistantPackage
-            if (assistantPkg.isNotBlank()) {
-                try {
-                    packageManager.getLaunchIntentForPackage(assistantPkg)
-                        ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                        ?.let { startActivity(it); return }
-                } catch (_: Exception) {}
-            }
-
-            val query = lower.substringAfter(wakeWord).trim()
-                .ifBlank { "what can I help with?" }
-
-            val quickReply = jarvisHandleQuickQuery(query)
-            if (quickReply != null) {
-                jarvisSpeak(quickReply)
-                return
-            }
-
-            // Local AI first (only when loaded) — falls back to cloud
-            if (LocalLlmEngine.isReady) {
-                jarvisScope.launch {
-                    jarvisSpeak("On it…")
-                    val prefs = neth.iecal.questphone.app.screens.jarvis.JarvisStorage
-                        .loadJarvisPrefs(applicationContext)
-                    val prompt = LocalLlmEngine.buildPrompt(query, prefs.personality)
-                    val sb = StringBuilder()
-                    LocalLlmEngine.generate(prompt) { token, done ->
-                        sb.append(token)
-                        if (done && sb.isNotBlank()) jarvisSpeak(sb.toString())
-                    }
-                }
-            } else {
-                jarvisScope.launch {
-                    jarvisSpeak("On it...")
-                    gemmaRepository.chat(emptyList(), query)
-                        .onSuccess { resp -> jarvisSpeak(resp.text) }
-                        .onFailure { jarvisSpeak("I couldn't connect right now.") }
-                }
-            }
-            return
-        }
-    }
-
-    private fun jarvisOpenAppByName(appName: String): String? {
-        val pm = packageManager
-        val launcherIntent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
-        val allApps = pm.queryIntentActivities(launcherIntent, 0)
-
-        val match = allApps.firstOrNull { it.loadLabel(pm).toString().lowercase() == appName }
-            ?: allApps.firstOrNull { it.loadLabel(pm).toString().lowercase().startsWith(appName) }
-            ?: allApps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(appName) }
-            ?: allApps.firstOrNull {
-                val label = it.loadLabel(pm).toString().lowercase().replace(" ", "")
-                val query = appName.replace(" ", "")
-                label.contains(query) || query.contains(label)
-            }
-
-        return if (match != null) {
-            pm.getLaunchIntentForPackage(match.activityInfo.packageName)
-                ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                ?.let { startActivity(it) }
-            "Opening ${match.loadLabel(pm)}"
-        } else {
-            "App not found: $appName"
-        }
-    }
-
-    private fun jarvisHandleQuickQuery(query: String): String? {
-        val lower = query.lowercase()
-        return when {
-            "next quest" in lower || "my quest" in lower || "today quest" in lower -> {
-                val quests = try {
-                    kotlinx.coroutines.runBlocking { questRepository.getAllQuestsAsList() }
-                        .filter { !it.is_destroyed && it.last_completed_on != getCurrentDate() }
-                        .take(3)
-                } catch (_: Exception) { emptyList() }
-                if (quests.isEmpty()) "No pending quests! Great job!"
-                else "Your next quests are: ${quests.joinToString(", ") { it.title }}"
-            }
-            "my coins" in lower || "how many coins" in lower ->
-                "You have ${userRepository.userInfo.coins} coins."
-            "my streak" in lower ->
-                "Your streak is ${userRepository.userInfo.streak.currentStreak} days!"
-            "my level" in lower -> "You are level ${userRepository.userInfo.level}!"
-            lower.startsWith("open ") -> {
-                val appName = lower.removePrefix("open ").trim()
-                jarvisOpenAppByName(appName)
-            }
-            else -> null
-        }
-    }
-
-    private fun jarvisDestroyRecognizer() {
-        try { jarvisRecognizer?.stopListening() } catch (_: Exception) {}
-        try { jarvisRecognizer?.cancel() } catch (_: Exception) {}
-        try { jarvisRecognizer?.destroy() } catch (_: Exception) {}
-        jarvisRecognizer = null
-    }
-
-    /** Replaces the old standalone stopForeground(true) — we never stop the
-     * foreground service just because Kai stopped listening, since
-     * AppBlocker still needs it running. We just flip the notification back. */
-    private fun jarvisStopListening() {
-        jarvisListening = false
-        refreshNotification()
-    }
-
-    private fun claimMicrophoneForegroundType() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            try { startForeground(NOTIFICATION_ID, createNotification(), FOREGROUND_SERVICE_TYPE_DATA_SYNC or FOREGROUND_SERVICE_TYPE_MICROPHONE) }
-            catch (e: Exception) { Log.e(TAG, "claimMic: ${e.message}") }
-        }
-    }
-    private fun releaseMicrophoneForegroundType() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            try { stopForeground(STOP_FOREGROUND_DETACH); startForeground(NOTIFICATION_ID, createNotification(), FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
-            catch (e: Exception) { try { startForeground(NOTIFICATION_ID, createNotification()) } catch (_: Exception) {} }
-        }
-    }
-    private fun jarvisHandleAction(action: String?) {
-        when (action) {
-            ACTION_JARVIS_START -> { jarvisContinuousMode = true; jarvisListening = true; claimMicrophoneForegroundType(); jarvisSetupRecognizer(); refreshNotification(); jarvisStartOneListen() }
-            ACTION_JARVIS_LISTEN_ONCE -> { jarvisContinuousMode = false; jarvisListening = true; claimMicrophoneForegroundType(); jarvisSetupRecognizer(); refreshNotification(); jarvisStartOneListen() }
-            ACTION_JARVIS_STOP -> { jarvisContinuousMode = false; jarvisDestroyRecognizer(); jarvisStopListening(); releaseMicrophoneForegroundType() }
-        }
-    }
-
-    // ─────────────────────── end Jarvis (Kai) ───────────────────────
 
     private val appMonitorRunnable = object : Runnable {
         override fun run() {
@@ -1374,7 +975,7 @@ class AppBlockerService : Service() {
     private fun cancelTimerNotification() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(NOTIFICATION_ID, createNotification(), FOREGROUND_SERVICE_TYPE_DATA_SYNC or FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                startForeground(NOTIFICATION_ID, createNotification(), FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(NOTIFICATION_ID, createNotification())
             }

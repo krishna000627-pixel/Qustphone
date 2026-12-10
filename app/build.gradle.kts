@@ -17,8 +17,8 @@ android {
         applicationId = "neth.iecal.questphone"
         minSdk = 26
         targetSdk = 36
-        versionCode = 502
-        versionName = "502"
+        versionCode = 503
+        versionName = "503"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -44,7 +44,7 @@ android {
     }
     fun signingValue(key: String): String? =
         System.getenv(key)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(key)
-    val releaseKeystoreFile = signingValue("KEYSTORE_FILE")?.let {
+    val releaseKeystoreFile = (signingValue("KEYSTORE_PATH") ?: signingValue("KEYSTORE_FILE"))?.let {
         val f = File(it)
         if (f.isAbsolute) f else rootProject.file(it)
     }

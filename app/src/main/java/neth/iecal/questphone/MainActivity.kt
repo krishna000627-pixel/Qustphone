@@ -112,15 +112,18 @@ class MainActivity : ComponentActivity() {
         val questId = intent.getStringExtra("quest_id")
         enableEdgeToEdge()
         val data = getSharedPreferences("onboard", MODE_PRIVATE)
-        val isOnboarded = data.getBoolean("onboard", false)
+        // Skip first-launch onboarding & permission gauntlet — land directly on Home for instant use/testing.
+        // Permissions can be granted on-demand anytime from Launcher Settings -> Permissions & Keep-Alive.
+        if (!data.getBoolean("onboard", false)) {
+            data.edit().putBoolean("onboard", true).apply()
+        }
+        val isOnboarded = true
         val notificationScheduler = NotificationScheduler(applicationContext,questRepository)
         val currentTheme = themes[userRepository.userInfo.customization_info.equippedTheme] ?: themes.values.first()
-        if (isOnboarded) {
-            try {
-                startForegroundService(Intent(this, AppBlockerService::class.java))
-            } catch (e: Exception) {
-                Log.e("MainActivity", "Failed to start AppBlockerService foreground service: ${e.message}")
-            }
+        try {
+            startForegroundService(Intent(this, AppBlockerService::class.java))
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Failed to start AppBlockerService foreground service: ${e.message}")
         }
         setContent {
             var currentTheme = remember { mutableStateOf(currentTheme) }
@@ -128,7 +131,6 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 notificationScheduler.createNotificationChannel()
                 notificationScheduler.reloadAllReminders()
-                neth.iecal.questphone.backed.sync.RenderSyncPrefs.initIfNeeded(applicationContext)
             }
             LauncherTheme(currentTheme.value) {
                 // ── Device wallpaper bridge ───────────────────────────────
