@@ -75,3 +75,13 @@
 -keepclassmembers class * implements android.os.Parcelable {
     public static final ** CREATOR;
 }
+
+# ── QuestPhone Data Models, Routes & Reflection Safety ────────────────
+-keep class kotlin.Metadata { *; }
+-keep class neth.iecal.questphone.data.** { *; }
+-keep class nethical.questphone.data.** { *; }
+-keep class neth.iecal.questphone.app.navigation.** { *; }
+-keep class neth.iecal.questphone.backed.repositories.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.firebase.**
+-dontwarn org.slf4j.**
