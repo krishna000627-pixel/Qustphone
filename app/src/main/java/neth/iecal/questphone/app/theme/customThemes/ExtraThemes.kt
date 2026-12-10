@@ -30,6 +30,12 @@ class DeepOceanTheme : BaseTheme {
 // ---- 2. Crimson Dusk ----------------------------------------------------------------------------------------------------------------------
 class CrimsonDuskTheme : BaseTheme {
     override val name = "Crimson Dusk"
+    override val isSerifDisplay = true
+    override val labels = ThemeLabels(
+        customize = "Regalia", ascension = "Blood Arena", store = "Night Market",
+        addQuest = "New Oath", profile = "Vanguard", analytics = "Ledger",
+        focus = "Dusk Watch", settings = "Sanctum", questsHeader = "Active Oaths", currency = "Embers"
+    )
     override val description = "The city never sleeps"
     override val expandQuestsText = "▸▸▸▸▸"
     override fun getRootColorScheme() = darkColorScheme(
@@ -51,6 +57,11 @@ class CrimsonDuskTheme : BaseTheme {
 // ---- 3. Void Purple ------------------------------------------------------------------------------------------------------------------------
 class VoidPurpleTheme : BaseTheme {
     override val name = "Void Purple"
+    override val labels = ThemeLabels(
+        customize = "Aether", ascension = "Astral Spire", store = "Reliquary",
+        addQuest = "New Rift", profile = "Seer", analytics = "Star Chart",
+        focus = "Void Lock", settings = "Nexus", questsHeader = "Active Rifts", currency = "Shards"
+    )
     override val description = "Between stars"
     override val expandQuestsText = "·:·:·:·:·"
     override fun getRootColorScheme() = darkColorScheme(
@@ -72,6 +83,12 @@ class VoidPurpleTheme : BaseTheme {
 // ---- 4. Forest Monk ------------------------------------------------------------------------------------------------------------------------
 class ForestMonkTheme : BaseTheme {
     override val name = "Forest Monk"
+    override val isSerifDisplay = true
+    override val labels = ThemeLabels(
+        customize = "Garden", ascension = "Dojo", store = "Tea House",
+        addQuest = "New Ritual", profile = "Monk", analytics = "Scrolls",
+        focus = "Stillness", settings = "Pavilion", questsHeader = "Daily Rituals", currency = "Leaves"
+    )
     override val description = "Silence and growth"
     override val expandQuestsText = "🌿🌿🌿🌿🌿"
     override fun getRootColorScheme() = darkColorScheme(
@@ -93,6 +110,12 @@ class ForestMonkTheme : BaseTheme {
 // ---- 5. Neon Tokyo --------------------------------------------------------------------------------------------------------------------------
 class NeonTokyoTheme : BaseTheme {
     override val name = "Neon Tokyo"
+    override val isMonoDisplay = true
+    override val labels = ThemeLabels(
+        customize = "HoloStyle", ascension = "Cyber Arena", store = "Black Market",
+        addQuest = "New Contract", profile = "Runner", analytics = "Data Feed",
+        focus = "Deep Link", settings = "Deck Cfg", questsHeader = "Active Contracts", currency = "Eddies"
+    )
     override val description = "雨の夜の光"
     override val expandQuestsText = "ネオン東京"
     override fun getRootColorScheme() = darkColorScheme(
@@ -114,6 +137,12 @@ class NeonTokyoTheme : BaseTheme {
 // ---- 6. Desert Gold ------------------------------------------------------------------------------------------------------------------------
 class DesertGoldTheme : BaseTheme {
     override val name = "Desert Gold"
+    override val isSerifDisplay = true
+    override val labels = ThemeLabels(
+        customize = "Oasis", ascension = "Sun Temple", store = "Caravan",
+        addQuest = "New Decree", profile = "Nomad", analytics = "Sundial",
+        focus = "Mirage Lock", settings = "Archive", questsHeader = "Active Decrees", currency = "Dinars"
+    )
     override val description = "Ancient sands"
     override val expandQuestsText = "◈◈◈◈◈"
     override fun getRootColorScheme() = darkColorScheme(

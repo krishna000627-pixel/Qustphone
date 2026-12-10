@@ -1,5 +1,7 @@
 package neth.iecal.questphone.app.screens.account
 
+import android.content.Context
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,8 +11,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,22 +20,41 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import neth.iecal.questphone.R
 import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.app.screens.game.InventoryBox
 import neth.iecal.questphone.app.screens.launcher.CultivationCard
+import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.UserRepository
-import nethical.questphone.data.tracker.Tracker
-import nethical.questphone.data.tracker.TrackerType
 import nethical.questphone.data.xpToLevelUp
 import javax.inject.Inject
+
+data class RpgAvatarOption(
+    val id: Int,
+    val title: String,
+    val role: String,
+    val drawableRes: Int
+)
+
+val MEDIEVAL_AVATARS = listOf(
+    RpgAvatarOption(0, "Iron Vanguard", "Armored Knight", R.drawable.avatar_medieval_knight),
+    RpgAvatarOption(1, "Arcane Scholar", "Rune Keeper", R.drawable.avatar_medieval_scholar),
+    RpgAvatarOption(2, "Shadow Ranger", "Silent Watcher", R.drawable.avatar_medieval_ranger),
+    RpgAvatarOption(3, "Golden Paladin", "Crown Champion", R.drawable.avatar_medieval_paladin)
+)
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
@@ -48,352 +69,338 @@ class ProfileViewModel @Inject constructor(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hiltViewModel()) {
+    val context = LocalContext.current
     val coins by viewModel.coins.collectAsState()
     val streak by viewModel.streak.collectAsState()
     val userInfo = viewModel.userInfo
     val scheme = MaterialTheme.colorScheme
+    val customTheme = LocalCustomTheme.current
+    val labels = customTheme.labels
+    val displayFont = when {
+        customTheme.isSerifDisplay -> FontFamily.Serif
+        customTheme.isMonoDisplay -> FontFamily.Monospace
+        else -> FontFamily.Default
+    }
+
+    val avatarPrefs = remember { context.getSharedPreferences("qp_profile_avatar", Context.MODE_PRIVATE) }
+    var selectedAvatarId by remember { mutableIntStateOf(avatarPrefs.getInt("avatar_id", 0).coerceIn(0, MEDIEVAL_AVATARS.lastIndex)) }
+    var showAvatarPicker by remember { mutableStateOf(false) }
+
+    val activeAvatar = MEDIEVAL_AVATARS[selectedAvatarId]
+    val nextLevelXp = remember(userInfo.level) { xpToLevelUp(userInfo.level + 1).coerceAtLeast(1) }
+    val xpProgress = (userInfo.xp.toFloat() / nextLevelXp.toFloat()).coerceIn(0f, 1f)
 
     Scaffold(
+        containerColor = scheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Profile", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                title = {
+                    Text(
+                        labels.profile,
+                        fontFamily = displayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    TextButton(onClick = { navController.navigate(RootRoute.RenderSync.route) }) {
-                        Text("Sync", color = scheme.primary, fontWeight = FontWeight.SemiBold)
+                    IconButton(onClick = { navController.navigate(RootRoute.ProfileSettings.route) { launchSingleTop = true } }) {
+                        Icon(Icons.Rounded.Tune, contentDescription = "Profile Settings", tint = scheme.primary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.background)
             )
-        },
-        containerColor = scheme.background
+        }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Avatar + Name card
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                elevation = CardDefaults.cardElevation(2.dp),
-                modifier = Modifier.fillMaxWidth()
+            // Hero Banner + Selectable Nano Banana Avatar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(scheme.surface)
+                    .border(1.dp, scheme.primary.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
             ) {
-                Row(
-                    modifier = Modifier.padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    val initials = userInfo.full_name.trim().split(" ")
-                        .take(2).joinToString("") { it.firstOrNull()?.uppercase() ?: "" }
-                        .ifBlank { "QP" }
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(scheme.primary, scheme.secondary)
+                // Atmospheric Citadel Banner Backdrop
+                Image(
+                    painter = painterResource(R.drawable.bg_medieval_citadel),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(148.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(148.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.22f),
+                                    scheme.surface.copy(alpha = 0.85f),
+                                    scheme.surface
                                 )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(initials, fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            userInfo.full_name.ifBlank { "Adventurer" },
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onSurface
+                            )
                         )
-                        if (userInfo.profileDob.isNotEmpty()) {
-                            Text(userInfo.profileDob, fontSize = 12.sp, color = scheme.onSurface.copy(alpha = 0.5f))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 64.dp, start = 18.dp, end = 18.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Gilded Circular PFP (tap to change)
+                        Box(
+                            modifier = Modifier
+                                .size(82.dp)
+                                .clip(CircleShape)
+                                .border(2.5.dp, scheme.primary, CircleShape)
+                                .clickable { showAvatarPicker = true }
+                        ) {
+                            Image(
+                                painter = painterResource(activeAvatar.drawableRes),
+                                contentDescription = activeAvatar.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(scheme.primary.copy(alpha = 0.12f))
-                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    .align(Alignment.BottomEnd)
+                                    .padding(3.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primary),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("Level ${userInfo.level}", fontSize = 11.sp,
-                                    color = scheme.primary, fontWeight = FontWeight.Bold)
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Change Avatar",
+                                    tint = scheme.onPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = userInfo.full_name.ifBlank { "Adventurer" },
+                                fontFamily = displayFont,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${activeAvatar.title} • Level ${userInfo.level}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = scheme.primary
+                            )
+                            Text(
+                                text = "Tap portrait to switch class avatar",
+                                fontSize = 11.sp,
+                                color = scheme.onSurface.copy(alpha = 0.5f)
+                            )
+                        }
+                    }
+
+                    // XP Bar
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Experience", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface.copy(alpha = 0.65f))
+                            Text("${userInfo.xp} / $nextLevelXp XP", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+                        }
+                        LinearProgressIndicator(
+                            progress = { xpProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = scheme.primary,
+                            trackColor = scheme.primary.copy(alpha = 0.16f)
+                        )
+                    }
+
+                    // Stat Pills Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfileStatTile(
+                            icon = Icons.Rounded.MonetizationOn,
+                            label = labels.currency,
+                            value = "$coins",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatTile(
+                            icon = Icons.Rounded.LocalFireDepartment,
+                            label = "Streak",
+                            value = "$streak d",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatTile(
+                            icon = Icons.Rounded.MilitaryTech,
+                            label = "Level",
+                            value = "${userInfo.level}",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Quick Actions Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = { navController.navigate(RootRoute.AscensionHall.route) { launchSingleTop = true } },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(labels.ascension, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = { navController.navigate(RootRoute.StatsHub.route) { launchSingleTop = true } },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(labels.analytics, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            // Cultivation Progression Card
+            CultivationCard(
+                level = userInfo.level,
+                currentXp = userInfo.xp,
+                streak = streak
+            )
+
+            // Inventory
+            InventoryBox(navController = navController)
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    // Nano Banana Medieval Avatar Picker Dialog
+    if (showAvatarPicker) {
+        AlertDialog(
+            onDismissRequest = { showAvatarPicker = false },
+            containerColor = scheme.surface,
+            title = {
+                Text(
+                    "Choose Class Portrait",
+                    fontFamily = displayFont,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MEDIEVAL_AVATARS.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { option ->
+                                val selected = option.id == selectedAvatarId
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (selected) scheme.primary.copy(alpha = 0.15f) else scheme.background)
+                                        .border(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) scheme.primary else scheme.outline.copy(alpha = 0.25f),
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                        .clickable {
+                                            selectedAvatarId = option.id
+                                            avatarPrefs.edit().putInt("avatar_id", option.id).apply()
+                                            showAvatarPicker = false
+                                        }
+                                        .padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(option.drawableRes),
+                                        contentDescription = option.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(86.dp)
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, scheme.primary.copy(alpha = 0.6f), CircleShape)
+                                    )
+                                    Text(
+                                        option.title,
+                                        fontFamily = displayFont,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = scheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        option.role,
+                                        fontSize = 10.sp,
+                                        color = scheme.onSurface.copy(alpha = 0.55f)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-
-            // Info chips
-            if (userInfo.profileClass.isNotEmpty() || userInfo.profileSkills.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (userInfo.profileClass.isNotEmpty())
-                        ModernInfoChip(
-                            when (userInfo.profileType) {
-                                "college" -> "Course"; "work" -> "Role"; else -> "Class"
-                            },
-                            userInfo.profileClass.ifBlank { "12th PCM" },
-                            scheme.primary,
-                            Modifier.weight(1f)
-                        )
-                    if (userInfo.profileSkills.isNotEmpty())
-                        ModernInfoChip("Skill", userInfo.profileSkills, scheme.secondary, Modifier.weight(1f))
+            },
+            confirmButton = {
+                TextButton(onClick = { showAvatarPicker = false }) {
+                    Text("Done", fontWeight = FontWeight.SemiBold)
                 }
             }
-            if (userInfo.profileSideHustle.isNotEmpty()) {
-                ModernInfoChip("Side Hustle", userInfo.profileSideHustle, scheme.tertiary, Modifier.fillMaxWidth())
-            }
-
-            // Stats row
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModernStatCard("Coins", "$coins", scheme.tertiary, Modifier.weight(1f))
-                ModernStatCard("Streak", "$streak d", Color(0xFFFF6D00), Modifier.weight(1f))
-                ModernStatCard("Level", "${userInfo.level}", scheme.primary, Modifier.weight(1f))
-                ModernStatCard("XP", "${userInfo.xp}", scheme.secondary, Modifier.weight(1f))
-            }
-
-            // Cultivation
-            SectionLabel("Cultivation Realm", scheme)
-            CultivationCard(level = userInfo.level, currentXp = userInfo.xp, streak = streak)
-
-            // XP Progress
-            val xpNeeded = xpToLevelUp(userInfo.level)
-            ModernSection("Progress", scheme) {
-                ModernProgressRow("XP This Level", "${userInfo.xp} / $xpNeeded", scheme)
-                LinearProgressIndicator(
-                    progress = { (userInfo.xp.toFloat() / xpNeeded.toFloat()).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                    color = scheme.primary,
-                    trackColor = scheme.primary.copy(alpha = 0.15f)
-                )
-                Spacer(Modifier.height(4.dp))
-                ModernProgressRow("Longest Streak", "${userInfo.streak.longestStreak} days", scheme)
-            }
-
-            // Stat points
-            val sp = userInfo.statPoints
-            ModernSection("Stat Points", scheme) {
-                listOf(
-                    sp.name1 to sp.value1, sp.name2 to sp.value2,
-                    sp.name3 to sp.value3, sp.name4 to sp.value4
-                ).forEach { (name, value) ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        Arrangement.SpaceBetween,
-                        Alignment.CenterVertically
-                    ) {
-                        Text(name, fontSize = 13.sp, color = scheme.onSurface.copy(alpha = 0.6f))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(scheme.secondary.copy(alpha = 0.12f))
-                                .padding(horizontal = 10.dp, vertical = 2.dp)
-                        ) {
-                            Text("$value", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = scheme.secondary)
-                        }
-                    }
-                }
-                if (userInfo.statPointsToAllocate > 0) {
-                    Spacer(Modifier.height(4.dp))
-                    Button(
-                        onClick = { navController.navigate(RootRoute.ProfileSettings.route) },
-                        colors = ButtonDefaults.buttonColors(containerColor = scheme.primary),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Allocate ${userInfo.statPointsToAllocate} points", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { navController.navigate(RootRoute.StatHistory.route) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.4f))
-                    ) { Text("Stat History", fontSize = 12.sp, color = scheme.primary) }
-                    OutlinedButton(
-                        onClick = { navController.navigate(RootRoute.CoinTransactionLog.route) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.4f))
-                    ) { Text("Coin Log", fontSize = 12.sp, color = scheme.primary) }
-                }
-            }
-
-            // Trackers
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                SectionLabel("Trackers", scheme)
-                TextButton(onClick = { navController.navigate(RootRoute.TrackerSettings.route) }) {
-                    Text("Add / Edit", fontSize = 12.sp, color = scheme.primary, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            if (userInfo.trackers.isEmpty()) {
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = scheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) {
-                        Text("No trackers yet. Tap Add / Edit.", fontSize = 13.sp,
-                            color = scheme.onSurface.copy(alpha = 0.45f))
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    userInfo.trackers.forEach { ModernTrackerCard(it, scheme) }
-                }
-            }
-
-            // Inventory
-            ModernSection("Inventory", scheme) {
-                if (userInfo.inventory.isEmpty()) {
-                    Text("No items yet. Buy from the Store.", fontSize = 13.sp,
-                        color = scheme.onSurface.copy(alpha = 0.45f))
-                } else {
-                    InventoryBox(navController = navController)
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-        }
+        )
     }
 }
 
 @Composable
-private fun SectionLabel(text: String, scheme: ColorScheme) {
-    Text(
-        text.uppercase(),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = scheme.primary.copy(alpha = 0.7f),
-        letterSpacing = 1.5.sp,
-        modifier = Modifier.padding(start = 2.dp, top = 4.dp)
-    )
-}
-
-@Composable
-private fun ModernInfoChip(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f)),
+private fun ProfileStatTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
         modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(scheme.background.copy(alpha = 0.7f))
+            .border(1.dp, scheme.outline.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
+            .padding(vertical = 10.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 10.sp, color = color, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-            Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
-@Composable
-private fun ModernStatCard(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f)),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = color)
-            Text(label, fontSize = 10.sp, color = color.copy(alpha = 0.7f), fontWeight = FontWeight.Medium)
-        }
-    }
-}
-
-@Composable
-private fun ModernSection(title: String, scheme: ColorScheme, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
-        elevation = CardDefaults.cardElevation(1.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                title.uppercase(),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = scheme.primary.copy(alpha = 0.7f),
-                letterSpacing = 1.2.sp
-            )
-            HorizontalDivider(color = scheme.primary.copy(alpha = 0.1f))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ModernProgressRow(label: String, value: String, scheme: ColorScheme) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = scheme.onSurface.copy(alpha = 0.6f))
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-    }
-}
-
-@Composable
-private fun ModernTrackerCard(tracker: Tracker, scheme: ColorScheme) {
-    val color = Color(tracker.color)
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
-        elevation = CardDefaults.cardElevation(1.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(color.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(tracker.emoji, fontSize = 20.sp)
-                }
-                Column {
-                    Text(tracker.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                    if (tracker.note.isNotEmpty())
-                        Text(tracker.note, fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.45f))
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(color.copy(alpha = 0.12f))
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    when (tracker.type) {
-                        TrackerType.COUNTDOWN -> "${tracker.value} days left"
-                        TrackerType.BACKLOG   -> "${tracker.value} backlog"
-                        TrackerType.COUNTER   -> if (tracker.target > 0) "${tracker.value}/${tracker.target}" else "${tracker.value}"
-                        TrackerType.CHECKBOX  -> if (tracker.value == 1) "Done" else "Pending"
-                    },
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color
-                )
-            }
-        }
+        Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+        Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+        Text(label, fontSize = 10.sp, color = scheme.onSurface.copy(alpha = 0.55f))
     }
 }

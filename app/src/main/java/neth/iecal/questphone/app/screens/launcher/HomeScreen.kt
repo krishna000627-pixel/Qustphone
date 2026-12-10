@@ -133,16 +133,14 @@ fun HomeScreen(
 
     val allSidePanelItems = remember {
         listOf(
-            SidePanelItem(R.drawable.customize, { navController?.navigate(RootRoute.Customize.route) { launchSingleTop = true } }, "Customize"),
-            SidePanelItem(R.drawable.baseline_gamepad_24, { navController?.navigate(RootRoute.AscensionHall.route) { launchSingleTop = true } }, "Ascension Hall"),
-            SidePanelItem(R.drawable.store, { navController?.navigate(RootRoute.Store.route) { launchSingleTop = true } }, "Store"),
-            SidePanelItem(nethical.questphone.data.R.drawable.quest_adderpng, { navController?.navigate(RootRoute.AddNewQuest.route) { launchSingleTop = true } }, "Add Quest"),
-            SidePanelItem(R.drawable.profile_d, { navController?.navigate(RootRoute.Profile.route) { launchSingleTop = true } }, "Profile"),
-            SidePanelItem(nethical.questphone.data.R.drawable.quest_analytics, { navController?.navigate(RootRoute.ListAllQuest.route) { launchSingleTop = true } }, "Quest Analytics"),
-            SidePanelItem(R.drawable.baseline_timer_24, {
-                navController?.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true }
-            }, "Focus Timer"),
-            SidePanelItem(R.drawable.quest_manage_settings, { navController?.navigate(RootRoute.LauncherSettings.route) { launchSingleTop = true } }, "Settings")
+            SidePanelItem(R.drawable.ic_qp_customize, { navController?.navigate(RootRoute.Customize.route) { launchSingleTop = true } }, "Customize"),
+            SidePanelItem(R.drawable.ic_qp_ascension, { navController?.navigate(RootRoute.AscensionHall.route) { launchSingleTop = true } }, "Ascension Hall"),
+            SidePanelItem(R.drawable.ic_qp_store, { navController?.navigate(RootRoute.Store.route) { launchSingleTop = true } }, "Store"),
+            SidePanelItem(R.drawable.ic_qp_add_quest, { navController?.navigate(RootRoute.AddNewQuest.route) { launchSingleTop = true } }, "Add Quest"),
+            SidePanelItem(R.drawable.ic_qp_profile, { navController?.navigate(RootRoute.Profile.route) { launchSingleTop = true } }, "Profile"),
+            SidePanelItem(R.drawable.ic_qp_analytics, { navController?.navigate(RootRoute.ListAllQuest.route) { launchSingleTop = true } }, "Quest Analytics"),
+            SidePanelItem(R.drawable.ic_qp_focus, { navController?.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true } }, "Focus Timer"),
+            SidePanelItem(R.drawable.ic_qp_settings, { navController?.navigate(RootRoute.LauncherSettings.route) { launchSingleTop = true } }, "Settings")
         )
     }
 
@@ -490,10 +488,13 @@ fun HomeScreen(
                 ) {
                     // Status mini-bar above icons
                     // HomeStatusBar removed — accessed via Play Hub in side panel
+                    val themeAccent = MaterialTheme.colorScheme.primary
                     LazyColumn(
                         modifier = Modifier
-                            .background(LocalCustomTheme.current.getExtraColorScheme().toolBoxContainer, RoundedCornerShape(16.dp))
-                            .padding(15.dp),
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(LocalCustomTheme.current.getExtraColorScheme().toolBoxContainer.copy(alpha = 0.92f))
+                            .border(1.dp, themeAccent.copy(alpha = 0.28f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
                         userScrollEnabled = false,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -501,21 +502,22 @@ fun HomeScreen(
                         items(sidePanelItems) { item ->
                             Box(
                                 modifier = Modifier
-                                    .size(35.dp)
-                                    .clickable(onClick = { item.onClick() }, interactionSource = remember { MutableInteractionSource() }, indication = ripple(bounded = false)),
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(themeAccent.copy(alpha = 0.10f))
+                                    .clickable(
+                                        onClick = { item.onClick() },
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(bounded = true)
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (item.contentDesc == "AI Chat") {
-                                    // Pixel art avatar for Kai
-                                    neth.iecal.questphone.app.screens.etc.KaiSidePanelIcon(
-                                        avatarIndex = viewModel.userRepository.userInfo.aiAvatarIndex
-                                    )
-                                } else {
-                                    Image(
-                                        painterResource(item.icon), item.contentDesc, Modifier.size(28.dp),
-
-                                    )
-                                }
+                                Icon(
+                                    painter = painterResource(item.icon),
+                                    contentDescription = item.contentDesc,
+                                    tint = themeAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     }

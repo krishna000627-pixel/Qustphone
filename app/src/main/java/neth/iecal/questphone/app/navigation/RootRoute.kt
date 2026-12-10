@@ -27,12 +27,10 @@ sealed class RootRoute(val route: String) {
     data object WifiSync            : RootRoute("wifi_sync/")
     // Settings sub-pages
     data object HiddenAppsSettings      : RootRoute("hidden_apps_settings/")
-    data object CustomVoiceActionsSettings : RootRoute("custom_voice_actions_settings/")
     data object StudyQuotaSettings      : RootRoute("study_quota_settings/")
     data object StrangerModeSettings    : RootRoute("stranger_mode_settings/")
     data object JsonQuestConverter      : RootRoute("json_quest_converter/")
     data object CrashLog                : RootRoute("crash_log/")
-    data object GemmaChat               : RootRoute("gemma_chat/")
     data object FocusTimer              : RootRoute("focus_timer/")
     data object QuestNotifications      : RootRoute("quest_notifications/")
     data object StatSettings            : RootRoute("stat_settings/")
@@ -77,9 +75,6 @@ sealed class RootRoute(val route: String) {
     data object AppTimeLimit          : RootRoute("app_time_limit/")
 
     // v3.1 – Kai upgrades
-    data object QuestPlanGenerator    : RootRoute("quest_plan_generator/")
-    data object KaiModelSelector      : RootRoute("kai_model_selector/")
-    data object KaiWeeklySummary      : RootRoute("kai_weekly_summary/")
 
     // v3.2 – Polish
     data object CoinTransactionLog    : RootRoute("coin_transaction_log/")
@@ -87,12 +82,10 @@ sealed class RootRoute(val route: String) {
     data object RenderSync            : RootRoute("render_sync/")
     data object StatHistory               : RootRoute("stat_history/")
     data object NotificationBlockerSettings : RootRoute("notif_blocker_settings/")
-    data object AiMemoryTrainer             : RootRoute("ai_memory_trainer/")
     data object BossBattle                  : RootRoute("boss_battle/")
     data object QuestChains                 : RootRoute("quest_chains/")
     data object RivalScreen                 : RootRoute("rival_screen/")
     data object ProductivityScore           : RootRoute("productivity_score/")
-    data object KaiPersonality              : RootRoute("kai_personality/")
     data object WeeklyReport                : RootRoute("weekly_report/")
     data object LockdownSettings            : RootRoute("lockdown_settings/")
     data object PlayHub                     : RootRoute("play_hub/")
@@ -100,7 +93,6 @@ sealed class RootRoute(val route: String) {
     data object AscensionHall               : RootRoute("ascension_hall/")
     data object RpgSettings                 : RootRoute("rpg_settings/")
     data object PeopleDatabase              : RootRoute("people_database/")
-    data object Jarvis                      : RootRoute("jarvis/")
 
     // My Life — personal life panel
     data object MyLife                      : RootRoute("my_life/")

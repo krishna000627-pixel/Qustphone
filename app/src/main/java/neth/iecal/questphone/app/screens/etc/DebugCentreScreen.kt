@@ -130,21 +130,6 @@ class DebugViewModel @Inject constructor(
         log.value = "✅ All holdings cleared + prices reset"
     }
 
-    // ── Jarvis ────────────────────────────────────────────────────
-
-    fun clearJarvisHistory(ctx: android.content.Context) {
-        neth.iecal.questphone.app.screens.jarvis.JarvisStorage.clearHistory(ctx)
-        log.value = "✅ Jarvis chat history cleared"
-    }
-
-    fun resetOfflineAi(ctx: android.content.Context) {
-        ctx.getSharedPreferences("jarvis_llm", android.content.Context.MODE_PRIVATE)
-            .edit().clear().apply()
-        log.value = "✅ Offline AI config reset"
-    }
-
-    // ── App ───────────────────────────────────────────────────────
-
     fun showAppInfo(ctx: android.content.Context) {
         val pm   = ctx.packageManager
         val info = pm.getPackageInfo(ctx.packageName, 0)
@@ -249,14 +234,6 @@ fun DebugCentreScreen(navController: NavController, vm: DebugViewModel = hiltVie
                         sub = "Removes all stocks from portfolio + resets prices") {
                         confirmDialog = "Clear all stock holdings and reset prices?" to { vm.clearHoldings(ctx) }
                     }
-                }
-            }
-
-            // ── Jarvis Tools ──────────────────────────────────────
-            item {
-                DebugSection("🤖 Jarvis Tools") {
-                    DebugBtn("🗑 Clear Chat History") { vm.clearJarvisHistory(ctx) }
-                    DebugBtn("🔌 Reset Offline AI Config") { vm.resetOfflineAi(ctx) }
                 }
             }
 

@@ -43,7 +43,6 @@ import neth.iecal.questphone.app.screens.game.RewardDialogMaker
 import neth.iecal.questphone.app.screens.game.StoreScreen
 import neth.iecal.questphone.app.screens.launcher.AppList
 import neth.iecal.questphone.app.screens.launcher.AppListViewModel
-import neth.iecal.questphone.app.screens.jarvis.JarvisScreen
 import neth.iecal.questphone.app.screens.launcher.CustomizeScreen
 import neth.iecal.questphone.app.screens.launcher.HomeScreen
 import neth.iecal.questphone.app.screens.launcher.HomeScreenViewModel
@@ -119,7 +118,8 @@ class MainActivity : ComponentActivity() {
         }
         val isOnboarded = true
         val notificationScheduler = NotificationScheduler(applicationContext,questRepository)
-        val currentTheme = themes[userRepository.userInfo.customization_info.equippedTheme] ?: themes.values.first()
+        val savedThemeKey = userRepository.userInfo.customization_info.equippedTheme
+        val currentTheme = themes[if (savedThemeKey.isBlank()) "Medieval RPG" else savedThemeKey] ?: themes["Medieval RPG"] ?: themes.values.first()
         try {
             startForegroundService(Intent(this, AppBlockerService::class.java))
         } catch (e: Exception) {
@@ -366,9 +366,6 @@ class MainActivity : ComponentActivity() {
                         composable(RootRoute.HiddenAppsSettings.route) {
                             neth.iecal.questphone.app.screens.etc.HiddenAppsScreen(navController)
                         }
-                        composable(RootRoute.CustomVoiceActionsSettings.route) {
-                            neth.iecal.questphone.app.screens.etc.CustomVoiceActionsScreen(navController)
-                        }
                         composable(RootRoute.StudyQuotaSettings.route) {
                             neth.iecal.questphone.app.screens.etc.StudyQuotaSettingsScreen(navController)
                         }
@@ -383,9 +380,6 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(RootRoute.DebugCentre.route) {
                             neth.iecal.questphone.app.screens.etc.DebugCentreScreen(navController)
-                        }
-                        composable(RootRoute.GemmaChat.route) {
-                            neth.iecal.questphone.app.screens.etc.GemmaChatScreen(navController)
                         }
                         composable(RootRoute.FocusTimer.route) {
                             neth.iecal.questphone.app.screens.etc.FocusTimerScreen(navController)
@@ -421,12 +415,6 @@ class MainActivity : ComponentActivity() {
                         composable(RootRoute.AppTimeLimit.route) {
                             neth.iecal.questphone.app.screens.etc.AppTimeLimitScreen(navController)
                         }
-                        composable(RootRoute.QuestPlanGenerator.route) {
-                            neth.iecal.questphone.app.screens.etc.QuestPlanGeneratorScreen(navController)
-                        }
-                        composable(RootRoute.KaiModelSelector.route) {
-                            neth.iecal.questphone.app.screens.etc.KaiModelSelectorScreen(navController)
-                        }
                         composable(RootRoute.CoinTransactionLog.route) {
                             neth.iecal.questphone.app.screens.game.CoinTransactionLogScreen(navController)
                         }
@@ -442,9 +430,6 @@ class MainActivity : ComponentActivity() {
                         composable(RootRoute.NotificationBlockerSettings.route) {
                             neth.iecal.questphone.app.screens.etc.NotificationBlockerSettingsScreen(navController)
                         }
-                        composable(RootRoute.AiMemoryTrainer.route) {
-                            neth.iecal.questphone.app.screens.etc.AiMemoryTrainerScreen(navController)
-                        }
                         composable(RootRoute.BossBattle.route) {
                             neth.iecal.questphone.app.screens.game.BossBattleScreen(navController)
                         }
@@ -456,9 +441,6 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(RootRoute.ProductivityScore.route) {
                             neth.iecal.questphone.app.screens.etc.ProductivityScoreScreen(navController)
-                        }
-                        composable(RootRoute.KaiPersonality.route) {
-                            neth.iecal.questphone.app.screens.etc.KaiPersonalityScreen(navController)
                         }
                         composable(RootRoute.WeeklyReport.route) {
                             neth.iecal.questphone.app.screens.etc.WeeklyReportScreen(navController)
@@ -480,12 +462,6 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(RootRoute.PeopleDatabase.route) {
                             neth.iecal.questphone.app.screens.people.PeopleDatabaseScreen(navController)
-                        }
-                        composable(RootRoute.Jarvis.route) {
-                            JarvisScreen(
-                                navController = navController,
-                                userInfo = userRepository.userInfo
-                            )
                         }
                         composable(RootRoute.MyLife.route) {
                             neth.iecal.questphone.app.screens.mylife.MyLifeScreen(navController)

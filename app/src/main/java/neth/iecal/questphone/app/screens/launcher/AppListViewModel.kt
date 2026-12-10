@@ -24,7 +24,6 @@ import kotlinx.datetime.daysUntil
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.backed.repositories.PluginStoreRepository
-import neth.iecal.questphone.core.ai.GemmaRepository
 import neth.iecal.questphone.core.focus.isStrangerMode
 import neth.iecal.questphone.core.focus.getStrangerWhitelist
 import neth.iecal.questphone.core.services.AppBlockerService
@@ -54,7 +53,6 @@ enum class AppSortMode(val label: String) {
 class AppListViewModel @Inject constructor(
     application: Application,
     val userRepository: UserRepository,
-    val gemmaRepository: GemmaRepository,
     private val questRepository: QuestRepository,
     val pluginStoreRepository: PluginStoreRepository
 ) : AndroidViewModel(application) {
@@ -171,7 +169,6 @@ class AppListViewModel @Inject constructor(
             packageName = "neth.iecal.questphone.people_db",
         )
         val myLifeEntry = AppInfo(name = "✦ My Life", packageName = "neth.iecal.questphone.my_life")
-        val jarvisEntry = AppInfo(name = "⚡ Jarvis", packageName = "neth.iecal.questphone.jarvis")
         val studyEntry = AppInfo(name = "⚔️ Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
         val pluginStoreEntry = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
         val pluginEntries = try { userRepository.getPluginPackages().toSet() } catch (_: Exception) { emptySet<String>() }
@@ -185,7 +182,7 @@ class AppListViewModel @Inject constructor(
                 ?: userRepository.getGameBoosterName().ifBlank { gameBoosterPkg.substringAfterLast('.') }
             listOf(AppInfo(name = "🎮 $boosterLabel", packageName = gameBoosterPkg))
         } else emptyList()
-        _filteredApps.value = (listOf(jarvisEntry, studyEntry, myLifeEntry, pluginStoreEntry, peopleEntry) + gameBoosterEntry + pluginEntries + sortedList)
+        _filteredApps.value = (listOf(studyEntry, myLifeEntry, pluginStoreEntry, peopleEntry) + gameBoosterEntry + pluginEntries + sortedList)
             .distinctBy { it.packageName }
     }
 
@@ -336,7 +333,6 @@ class AppListViewModel @Inject constructor(
             val sorted = sortAppList(filtered, _sortMode.value)
             val peopleEntry = AppInfo(name = "Knowledge Feed", packageName = "neth.iecal.questphone.people_db")
             val myLifeEntry2 = AppInfo(name = "✦ My Life", packageName = "neth.iecal.questphone.my_life")
-            val jarvisEntry2 = AppInfo(name = "⚡ Jarvis", packageName = "neth.iecal.questphone.jarvis")
                 val studyEntry2 = AppInfo(name = "⚔️ Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
             val pluginStoreEntry2 = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
             // Defensive copy to avoid ConcurrentModificationException
@@ -356,7 +352,7 @@ class AppListViewModel @Inject constructor(
                     listOf(AppInfo(name = label2, packageName = gameBoosterPkg2))
                 else emptyList()
             } else emptyList()
-            val internalEntries2 = listOf(jarvisEntry2, studyEntry2, myLifeEntry2, pluginStoreEntry2, peopleEntry)
+            val internalEntries2 = listOf(studyEntry2, myLifeEntry2, pluginStoreEntry2, peopleEntry)
             val matchingInternals2 = if (query.isBlank()) internalEntries2
                 else internalEntries2.filter { it.name.contains(query, ignoreCase = true) }
             _filteredApps.value = (matchingInternals2 + gameBoosterEntry2 + pluginEntries2 + sorted)

@@ -45,6 +45,7 @@ import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import neth.iecal.questphone.app.navigation.RootRoute
+import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.focus.*
 import neth.iecal.questphone.core.services.LockScreenService
@@ -168,6 +169,7 @@ fun LauncherSettingsScreen(
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    val themeLabels = LocalCustomTheme.current.labels
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(SettingsCategory.ALL) }
@@ -254,7 +256,7 @@ fun LauncherSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Settings", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text(themeLabels.settings, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -262,7 +264,7 @@ fun LauncherSettingsScreen(
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                "v509",
+                                "v511",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = scheme.primary
@@ -463,7 +465,7 @@ fun LauncherSettingsScreen(
                             if (matches(SettingsCategory.LAUNCHER, "customize", "theme", "wallpaper")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.Palette,
-                                    title = "Customize & Themes",
+                                    title = "${themeLabels.customize} & Themes",
                                     subtitle = "Themes, live wallpaper, fonts and home layout",
                                     onClick = { navigateSafe(RootRoute.Customize.route) }
                                 )
@@ -590,7 +592,7 @@ fun LauncherSettingsScreen(
                             if (matches(SettingsCategory.FOCUS, "focus timer", "pomodoro")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.Timer,
-                                    title = "Focus Timer",
+                                    title = themeLabels.focus,
                                     subtitle = "Pomodoro sessions that reward coins",
                                     onClick = { navigateSafe(RootRoute.FocusTimer.route) }
                                 )
@@ -713,7 +715,7 @@ fun LauncherSettingsScreen(
                             if (matches(SettingsCategory.RPG, "ascension", "arena", "boss")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.AutoAwesome,
-                                    title = "Ascension Hall",
+                                    title = themeLabels.ascension,
                                     subtitle = "Battle power, boss battles, quest chains and ranks",
                                     onClick = { navigateSafe(RootRoute.AscensionHall.route) }
                                 )
@@ -974,6 +976,7 @@ private fun TonalIconBadge(icon: ImageVector, tint: Color) {
 @Composable
 private fun StatusPill(text: String, active: Boolean) {
     val scheme = MaterialTheme.colorScheme
+    val themeLabels = LocalCustomTheme.current.labels
     val bg = if (active) Color(0xFF2E7D32).copy(alpha = 0.18f) else scheme.primary.copy(alpha = 0.12f)
     val fg = if (active) Color(0xFF4CAF50) else scheme.primary
     Box(
@@ -989,6 +992,7 @@ private fun StatusPill(text: String, active: Boolean) {
 @Composable
 private fun PermissionActionRow(label: String, granted: Boolean, onGrant: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val themeLabels = LocalCustomTheme.current.labels
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1019,6 +1023,7 @@ private fun SettingsGroupCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val themeLabels = LocalCustomTheme.current.labels
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
@@ -1051,6 +1056,7 @@ private fun SettingsNavRow(
     onClick: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val themeLabels = LocalCustomTheme.current.labels
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1099,6 +1105,7 @@ private fun SettingsExpandRow(
     onToggle: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val themeLabels = LocalCustomTheme.current.labels
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1137,6 +1144,7 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val themeLabels = LocalCustomTheme.current.labels
     Row(
         modifier = Modifier
             .fillMaxWidth()

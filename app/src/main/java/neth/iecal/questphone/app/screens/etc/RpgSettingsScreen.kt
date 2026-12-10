@@ -310,21 +310,7 @@ fun RpgSettingsScreen(navController: NavController, vm: RpgSettingsViewModel = h
             }
 
 
-            item {
-                Card(modifier = Modifier.fillMaxWidth().clickable {
-                    navController.navigate(RootRoute.Jarvis.route)
-                }) {
-                    Row(Modifier.padding(16.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("⚡ Jarvis", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("Offline assistant — works without internet. 190+ commands.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(Icons.Default.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+
 
             item {
                 var slEnabled by remember { mutableStateOf(SoloLevelingStorage.isEnabled(navController.context)) }

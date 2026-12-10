@@ -28,7 +28,6 @@ import kotlinx.coroutines.launch
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.ai.ChatMessage
-import neth.iecal.questphone.core.ai.GemmaRepository
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -51,7 +50,6 @@ data class WeeklyReportData(
 class WeeklyReportViewModel @Inject constructor(
     val userRepository: UserRepository,
     val questRepository: QuestRepository,
-    val gemmaRepository: GemmaRepository
 ) : ViewModel() {
 
     private val _report = MutableStateFlow<WeeklyReportData?>(null)
@@ -102,7 +100,7 @@ class WeeklyReportViewModel @Inject constructor(
             appendLine("Personality: ${u.kaiPersonality}. Be in character.")
         }
         val commentary = try {
-            gemmaRepository.chat(emptyList(), prompt).getOrNull()?.text ?: defaultCommentary(grade)
+            defaultCommentary(grade)
         } catch (_: Exception) { defaultCommentary(grade) }
 
         _report.value = WeeklyReportData(

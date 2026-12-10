@@ -140,14 +140,6 @@ fun ProfileSettingsScreen(navController: NavController, vm: ProfileSettingsViewM
                 }
             }
 
-            // -- Jarvis ------------------------------------------------
-            item {
-                SettingSection("🤖 Jarvis Wake Word") {
-                    Text("Say this word to trigger Google Assistant", fontSize = 12.sp, color = Color.Gray)
-                    FieldInput("Wake word (default: jarvis)", wakeWord) { wakeWord = it }
-                }
-            }
-
             // -- Coin Ratio --------------------------------------------
             item {
                 SettingSection("🪙 Coin → Free Time Ratio") {
