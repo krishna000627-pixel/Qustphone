@@ -130,7 +130,7 @@ fun ListAllQuests(
         containerColor = colors.background,
         topBar = {
             SettingsTopBar(
-                title = labels.allQuests,
+                title = labels.questsHeader,
                 subtitle = "${questList.size} total",
                 onBack = { navHostController.popBackStack() },
                 actions = {
