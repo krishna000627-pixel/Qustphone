@@ -78,8 +78,6 @@ class HomeScreenViewModel @Inject constructor(
     // -- Expose userInfo for cultivation card ------------------------
     val userInfo get() = userRepository.userInfo
 
-    val showDonationsDialog = MutableStateFlow(false)
-    val donationSp = application.getSharedPreferences("shows", MODE_PRIVATE)
     val sp = application.getSharedPreferences("timeFormat", MODE_PRIVATE)
 
     init {
@@ -112,7 +110,6 @@ class HomeScreenViewModel @Inject constructor(
         val daysSinceCreation = createdDate.until(today, DateTimeUnit.DAY)
 
         if (daysSinceCreation >= daysBeforeDonation) {
-            showDonationsDialog.value = !donationSp.contains("shown")
         }
 
     }
@@ -221,10 +218,6 @@ class HomeScreenViewModel @Inject constructor(
         shortcuts.addAll(tempShortcuts)
     }
 
-    fun hideDonationDialog() {
-        showDonationsDialog.value = false
-        donationSp.edit(commit = true) { putBoolean("shown", true) }
-    }
 
     fun getFCMToken(onTokenReceived: (String?) -> Unit) {
         val pushProvider: PushProvider =

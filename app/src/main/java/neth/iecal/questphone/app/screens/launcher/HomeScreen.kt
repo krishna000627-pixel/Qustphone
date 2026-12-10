@@ -93,7 +93,6 @@ import neth.iecal.questphone.app.screens.components.TopBarActions
 import neth.iecal.questphone.app.screens.launcher.HomeStatusBar
 import neth.iecal.questphone.core.rpg.AppNameResolver
 import neth.iecal.questphone.core.rpg.RpgTerms
-import neth.iecal.questphone.app.screens.launcher.dialogs.DonationsDialog
 import neth.iecal.questphone.app.screens.launcher.dialogs.LauncherDialog
 import neth.iecal.questphone.app.screens.quest.setup.deep_focus.SelectAppsDialog
 import neth.iecal.questphone.app.theme.LocalCustomTheme
@@ -175,7 +174,6 @@ fun HomeScreen(
         label = "offsetY"
     )
 
-    val showDonationDialog by viewModel.showDonationsDialog.collectAsState()
     val hapticFeedback = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -196,9 +194,6 @@ fun HomeScreen(
     // causes a full recompose/reload. As the launcher root, back should do nothing.
     BackHandler(enabled = true) { /* intentionally empty */ }
 
-    if (showDonationDialog) {
-        DonationsDialog { viewModel.hideDonationDialog() }
-    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
