@@ -465,19 +465,7 @@ fun HomeScreen(
                                             textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        Spacer(Modifier.width(8.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = dotColor.copy(alpha = if (!isCompleted && !isFailed) 0.14f + 0.08f * dotGlow else 0.14f)
-                                        ) {
-                                            Text(
-                                                text = qType.label,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = dotColor,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
+
                                     }
                                     // XP float on complete
                                     if (isCompleted) {

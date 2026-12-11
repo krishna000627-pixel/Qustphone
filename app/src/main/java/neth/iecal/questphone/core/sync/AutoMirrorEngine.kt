@@ -274,7 +274,7 @@ object AutoMirrorEngine {
 
         val questsArr = JSONArray()
         val emittedKeys = mutableSetOf<String>()
-        allQuests.forEach { q ->
+        allQuests.sortedWith(compareBy<CommonQuestInfo> { it.is_destroyed }.thenByDescending { it.last_updated }).forEach { q ->
             val key = normKey(q.title)
             if (key.isBlank() || !emittedKeys.add(key)) return@forEach
             if (q.is_destroyed) {
@@ -308,6 +308,9 @@ object AutoMirrorEngine {
             }
             val challengeDays = extraObj?.optInt("challengeDays", 0) ?: 0
             val stepsArr = extraObj?.optJSONArray("steps") ?: JSONArray()
+            val checkedArr = if (extraObj?.optString("checkedDate") == todayStr) {
+                extraObj.optJSONArray("checkedSteps") ?: JSONArray()
+            } else JSONArray()
             val durationMs = if (isFocus) {
                 runCatching { json.decodeFromString<DeepFocus>(q.quest_json).nextFocusDurationInMillis }
                     .getOrDefault(25 * 60 * 1000L)
@@ -328,7 +331,9 @@ object AutoMirrorEngine {
                     put("timerDurationMs", durationMs)
                     put("daysMask", daysSetToMask(q.selected_days))
                     put("challengeDays", challengeDays)
+                    put("streak", q.completionStreak)
                     put("steps", stepsArr)
+                    put("checkedSteps", checkedArr)
                     put("doneToday", doneToday)
                     put("lastDoneDay", if (doneToday) todayDay else 0L)
                     put("updatedAt", updatedAt)
@@ -476,7 +481,9 @@ object AutoMirrorEngine {
                     val localTsMap = loadLongMap(ctx, KEY_QUEST_TS_MAP)
                     val localTombs = loadLongMap(ctx, KEY_TOMBSTONES)
                     val existing = questRepo.getAllQuestsAsList()
-                    val byKey = existing.associateBy { normKey(it.title) }
+                    val byKey = existing
+                        .sortedWith(compareBy<CommonQuestInfo> { it.is_destroyed }.thenByDescending { it.last_updated })
+                        .associateBy { normKey(it.title) }
 
                     for (i in 0 until qArr.length()) {
                         val q = qArr.optJSONObject(i) ?: continue
@@ -512,6 +519,9 @@ object AutoMirrorEngine {
                         val challengeDays = q.optInt("challengeDays", 0)
                         val doneToday = q.optBoolean("doneToday", false)
                         val stepsArr = q.optJSONArray("steps") ?: JSONArray()
+                        val remoteCheckedArr = q.optJSONArray("checkedSteps") ?: JSONArray()
+                        val remoteCheckedSet = (0 until remoteCheckedArr.length()).map { remoteCheckedArr.optInt(it, -1) }.filter { it >= 0 }.toSet()
+                        val remoteQStreak = q.optInt("streak", 0)
 
                         val integrationId = when (questType) {
                             "focus" -> BaseIntegrationId.DEEP_FOCUS
@@ -530,6 +540,10 @@ object AutoMirrorEngine {
                         val localExtra = localEntry?.let { runCatching { JSONObject(it.quest_json) }.getOrNull() }
                         val localStepsCount = localExtra?.optJSONArray("steps")?.length() ?: 0
                         val localChallengeDays = localExtra?.optInt("challengeDays", 0) ?: 0
+                        val localCheckedSet = if (localExtra?.optString("checkedDate") == todayStr) {
+                            val arr = localExtra.optJSONArray("checkedSteps")
+                            if (arr != null) (0 until arr.length()).map { arr.optInt(it, -1) }.filter { it >= 0 }.toSet() else emptySet()
+                        } else emptySet()
                         val isLegacyType = localEntry != null && (
                             localEntry.integration_id == BaseIntegrationId.SWIFT_MARK ||
                                 localEntry.integration_id == BaseIntegrationId.OPTIONAL_QUEST
@@ -538,7 +552,8 @@ object AutoMirrorEngine {
                             localEntry.integration_id != integrationId ||
                                 localEntry.reward != reward ||
                                 localEntry.selected_days != selectedDays ||
-                                (questType == "routine" && localStepsCount != stepsArr.length()) ||
+                                remoteQStreak > localEntry.completionStreak ||
+                                (questType == "routine" && (localStepsCount != stepsArr.length() || !localCheckedSet.containsAll(remoteCheckedSet))) ||
                                 (questType == "challenge" && localChallengeDays != challengeDays)
                             )
 
@@ -547,6 +562,7 @@ object AutoMirrorEngine {
                             isLegacyType ||
                             remoteUpdatedAt > localUpdatedAt ||
                             (doneToday && localEntry.last_completed_on != todayStr) ||
+                            (questType == "routine" && !localCheckedSet.containsAll(remoteCheckedSet)) ||
                             (typeOrConfigDrifted && remoteUpdatedAt >= localUpdatedAt)
 
                         if (shouldWrite) {
@@ -571,6 +587,13 @@ object AutoMirrorEngine {
                                     put("difficulty", difficulty)
                                     if (challengeDays > 0) put("challengeDays", challengeDays)
                                     if (stepsArr.length() > 0) put("steps", stepsArr)
+                                    val mergedChecked = (localCheckedSet + remoteCheckedSet).sorted()
+                                    if (mergedChecked.isNotEmpty()) {
+                                        val cArr = JSONArray()
+                                        mergedChecked.forEach { cArr.put(it) }
+                                        put("checkedSteps", cArr)
+                                        put("checkedDate", todayStr)
+                                    }
                                 }.toString()
                             }
                             val effectiveTs = if (remoteUpdatedAt > 0L) remoteUpdatedAt else System.currentTimeMillis()
@@ -584,6 +607,7 @@ object AutoMirrorEngine {
                                 quest_json = questJson,
                                 category = category,
                                 is_destroyed = false,
+                                completionStreak = maxOf(base.completionStreak, remoteQStreak),
                                 last_completed_on = if (doneToday) todayStr else base.last_completed_on,
                                 last_updated = effectiveTs,
                             )

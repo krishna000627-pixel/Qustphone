@@ -90,7 +90,7 @@ private fun MyLifePasscodeScreen(onBack: () -> Unit, onSuccess: () -> Unit) {
         topBar = {
             SettingsTopBar(
                 title = "My Life",
-                subtitle = "Private Journal & Profile",
+                subtitle = "Private Dharma & Profile",
                 onBack = onBack
             )
         }
@@ -208,7 +208,7 @@ private fun PasscodeKey(label: String, onClick: () -> Unit) {
 
 // ─── Main Tabbed Screen ───────────────────────────────────────────────────────
 
-private val tabs = listOf("About", "Kundali", "Spiritual", "Struggles", "Journal")
+private val tabs = listOf("About", "Kundali", "Spiritual")
 
 @Composable
 private fun MainMyLifeScreen(navController: NavController, onRequestSettings: () -> Unit) {
@@ -274,11 +274,6 @@ private fun MainMyLifeScreen(navController: NavController, onRequestSettings: ()
                     0 -> ProfileSection(data.profile)
                     1 -> KundaliSection()
                     2 -> SpiritualSection(data)
-                    3 -> StrugglesSection(data.struggles)
-                    4 -> JournalSection(data.journal, onSave = { entry ->
-                        MyLifeStorage.saveJournalEntry(ctx, entry)
-                        reload()
-                    })
                 }
             }
         }

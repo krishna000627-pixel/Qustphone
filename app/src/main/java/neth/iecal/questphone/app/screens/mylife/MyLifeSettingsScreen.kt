@@ -130,7 +130,7 @@ private fun SettingsPasscodeGate(onBack: () -> Unit, onSuccess: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Unlock personal struggles, mantras, and profile details",
+                text = "Unlock mantras and profile details",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -223,7 +223,7 @@ private fun SettingsHome(
         topBar = {
             SettingsTopBar(
                 title = "My Life Settings",
-                subtitle = "Personal journal and dharma records",
+                subtitle = "Personal dharma and profile records",
                 onBack = onBack
             )
         }
@@ -238,12 +238,6 @@ private fun SettingsHome(
         ) {
             SettingsSectionHeader("Sections")
             SettingsSectionCard {
-                SettingsActionRow(
-                    title = "Struggles",
-                    subtitle = "Add, edit, or mark personal struggles as overcome",
-                    onClick = onStruggles
-                )
-                HorizontalDivider(color = colors.outline.copy(alpha = 0.14f))
                 SettingsActionRow(
                     title = "Mantras & Prayers",
                     subtitle = "Add mantras in Sanskrit, Devanagari, or any script",
