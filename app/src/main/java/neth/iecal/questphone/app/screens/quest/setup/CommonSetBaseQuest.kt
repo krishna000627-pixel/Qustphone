@@ -1,5 +1,6 @@
 package neth.iecal.questphone.app.screens.quest.setup
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +40,17 @@ fun CommonSetBaseQuest(
     var statExpanded by remember { mutableStateOf(false) }
     val totalStats = questInfoState.statReward1 + questInfoState.statReward2 +
         questInfoState.statReward3 + questInfoState.statReward4
+
+    // Normalize legacy default (e.g. 5) onto QuestBlock's unified 10 / 25 / 50 tiers
+    LaunchedEffect(Unit) {
+        if (questInfoState.reward !in setOf(10, 25, 50)) {
+            questInfoState.reward = when {
+                questInfoState.reward >= 35 -> 50
+                questInfoState.reward >= 15 -> 25
+                else -> 10
+            }
+        }
+    }
 
     // Section 1: Quest Details
     SettingsSectionHeader("Quest Details")
@@ -95,32 +108,67 @@ fun CommonSetBaseQuest(
         AutoDestruct(questInfoState)
     }
 
-    // Section 3: Rewards & Rules
+    // Section 3: Rewards & Rules (Unified QuestBlock Easy +10 / Medium +25 / Hard +50)
     SettingsSectionHeader("Rewards & Rules")
     SettingsSectionCard {
-        OutlinedTextField(
-            value = questInfoState.reward.toString(),
-            onValueChange = {
-                questInfoState.reward = (it.toIntOrNull() ?: 0).coerceIn(0, 15)
-            },
-            label = { Text("Coin Reward (0 - 15)") },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(1, 5, 10, 15).forEach { preset ->
-                FilterChip(
-                    selected = questInfoState.reward == preset,
-                    onClick = { questInfoState.reward = preset },
-                    label = { Text("+$preset", fontSize = 12.sp) },
-                    modifier = Modifier.weight(1f)
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Difficulty & Reward",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(
+                    Triple(10, "Easy", "+10 GC"),
+                    Triple(25, "Medium", "+25 GC"),
+                    Triple(50, "Hard", "+50 GC"),
+                ).forEach { (coins, name, rewardLbl) ->
+                    val selected = questInfoState.reward == coins
+                    Surface(
+                        color = if (selected) colors.primary.copy(alpha = 0.15f) else colors.surfaceVariant.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) colors.primary else colors.outline.copy(alpha = 0.22f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { questInfoState.reward = coins }
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = name,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) colors.primary else colors.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Surface(
+                                color = if (selected) colors.primary.copy(alpha = 0.22f) else colors.background.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = rewardLbl,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) colors.primary else colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 

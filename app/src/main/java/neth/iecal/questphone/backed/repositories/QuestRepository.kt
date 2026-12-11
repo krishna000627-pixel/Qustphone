@@ -21,7 +21,7 @@ class QuestRepository @Inject constructor(
 ){
     suspend fun upsertQuest(quest: CommonQuestInfo) {
         // Habit Creation Auto-Clamp (Plugin Store spec §3): rewardAmount = min(inputAmount, 15)
-        if (quest.reward > 15) quest.reward = 15
+        if (quest.reward > 50) quest.reward = 50
         questDao.upsertQuest(quest)
         neth.iecal.questphone.backed.sync.SyncTrigger.push()
         neth.iecal.questphone.core.sync.AutoMirrorEngine.onLocalQuestMutated(quest.title, deleted = quest.is_destroyed)

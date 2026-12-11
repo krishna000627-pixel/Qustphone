@@ -36,7 +36,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import neth.iecal.questphone.R
 import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.app.screens.game.InventoryBox
-import neth.iecal.questphone.app.screens.launcher.CultivationCard
 import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.UserRepository
 import nethical.questphone.data.xpToLevelUp
@@ -289,14 +288,6 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
                     Text(labels.analytics, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-
-            // Cultivation Progression Card
-            CultivationCard(
-                level = userInfo.level,
-                currentXp = userInfo.xp,
-                streak = streak
-            )
-
             // Inventory
             InventoryBox(navController = navController)
 
