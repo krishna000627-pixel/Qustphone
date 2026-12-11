@@ -34,6 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -264,7 +271,7 @@ fun LauncherSettingsScreen(
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                "v522",
+                                "v523",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = scheme.primary
@@ -474,59 +481,97 @@ fun LauncherSettingsScreen(
                                 SettingsExpandRow(
                                     icon = Icons.Rounded.ViewSidebar,
                                     title = "Side Panel Items",
-                                    subtitle = "Toggle visibility and reorder quick icons",
+                                    subtitle = "Hold and drag to reorder · toggle visibility",
                                     expanded = sidePanelExpanded,
                                     onToggle = { sidePanelExpanded = !sidePanelExpanded }
                                 )
                                 AnimatedVisibility(visible = sidePanelExpanded) {
+                                    val haptics = LocalHapticFeedback.current
+                                    val rowHeightPx = with(LocalDensity.current) { 54.dp.toPx() }
+                                    var draggedKey by remember { mutableStateOf<String?>(null) }
+                                    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
                                     Column(
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                         modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
                                     ) {
-                                        panelOrder.forEachIndexed { idx, key ->
+                                        panelOrder.forEach { key ->
                                             val isAlwaysOn = key in PANEL_ALWAYS_VISIBLE
                                             val isVisible = panelVisibility[key] ?: true
+                                            val isDragging = draggedKey == key
+                                            val currentOrder by rememberUpdatedState(panelOrder)
+
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(scheme.background.copy(alpha = 0.6f))
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    .zIndex(if (isDragging) 1f else 0f)
+                                                    .graphicsLayer {
+                                                        translationY = if (isDragging) dragOffsetY else 0f
+                                                        scaleX = if (isDragging) 1.02f else 1f
+                                                        scaleY = if (isDragging) 1.02f else 1f
+                                                    }
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(
+                                                        if (isDragging) scheme.primaryContainer.copy(alpha = 0.55f)
+                                                        else scheme.background.copy(alpha = 0.6f)
+                                                    )
+                                                    .border(
+                                                        width = if (isDragging) 1.dp else 0.dp,
+                                                        color = if (isDragging) scheme.primary.copy(alpha = 0.6f) else Color.Transparent,
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    )
+                                                    .pointerInput(key) {
+                                                        detectDragGesturesAfterLongPress(
+                                                            onDragStart = {
+                                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                draggedKey = key
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDragEnd = {
+                                                                draggedKey = null
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDragCancel = {
+                                                                draggedKey = null
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                dragOffsetY += dragAmount.y
+                                                                val list = currentOrder
+                                                                val curIdx = list.indexOf(key)
+                                                                if (curIdx != -1) {
+                                                                    if (dragOffsetY > rowHeightPx * 0.7f && curIdx < list.lastIndex) {
+                                                                        val updated = list.toMutableList()
+                                                                        updated.removeAt(curIdx)
+                                                                        updated.add(curIdx + 1, key)
+                                                                        panelOrder = updated
+                                                                        settingsVm.saveSidePanelOrder(updated)
+                                                                        dragOffsetY -= rowHeightPx
+                                                                    } else if (dragOffsetY < -rowHeightPx * 0.7f && curIdx > 0) {
+                                                                        val updated = list.toMutableList()
+                                                                        updated.removeAt(curIdx)
+                                                                        updated.add(curIdx - 1, key)
+                                                                        panelOrder = updated
+                                                                        settingsVm.saveSidePanelOrder(updated)
+                                                                        dragOffsetY += rowHeightPx
+                                                                    }
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    IconButton(
-                                                        onClick = {
-                                                            if (idx > 0) {
-                                                                val updated = panelOrder.toMutableList()
-                                                                val moved = updated.removeAt(idx)
-                                                                updated.add(idx - 1, moved)
-                                                                panelOrder = updated
-                                                                settingsVm.saveSidePanelOrder(updated)
-                                                            }
-                                                        },
-                                                        enabled = idx > 0,
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Icon(Icons.Rounded.KeyboardArrowUp, null, modifier = Modifier.size(18.dp))
-                                                    }
-                                                    IconButton(
-                                                        onClick = {
-                                                            if (idx < panelOrder.lastIndex) {
-                                                                val updated = panelOrder.toMutableList()
-                                                                val moved = updated.removeAt(idx)
-                                                                updated.add(idx + 1, moved)
-                                                                panelOrder = updated
-                                                                settingsVm.saveSidePanelOrder(updated)
-                                                            }
-                                                        },
-                                                        enabled = idx < panelOrder.lastIndex,
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Icon(Icons.Rounded.KeyboardArrowDown, null, modifier = Modifier.size(18.dp))
-                                                    }
-                                                    Spacer(Modifier.width(6.dp))
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DragHandle,
+                                                        contentDescription = "Hold to reorder",
+                                                        tint = if (isDragging) scheme.primary else scheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(Modifier.width(10.dp))
                                                     Text(key, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                                 }
                                                 if (isAlwaysOn) {
