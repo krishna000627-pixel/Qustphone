@@ -21,6 +21,7 @@ val STUDY_WHITELIST = setOf(
     "xyz.penpencil.physicswala",      // PhysicsWallah
     "com.google.android.youtube",     // YouTube (for study)
     "neth.iecal.questphone",          // This app
+    "com.krishna.questblock",         // QuestBlock companion
     "com.android.chrome",
     "org.wikipedia",
 )

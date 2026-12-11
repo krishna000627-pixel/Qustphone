@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import neth.iecal.questphone.core.focus.HardFocusController
+import neth.iecal.questphone.core.rules.UnifiedRulesStore
+import neth.iecal.questphone.core.sync.AutoMirrorEngine
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -153,6 +157,21 @@ fun FocusTimerScreen(
     val colors = MaterialTheme.colorScheme
     val labels = LocalCustomTheme.current.labels
     val u = vm.userRepository.userInfo
+
+    val ctx = LocalContext.current
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val syncedUntil = UnifiedRulesStore.sharedFocusUntil(ctx)
+    val syncedTitle = UnifiedRulesStore.sharedFocusTitle(ctx)
+    val syncedStrict = UnifiedRulesStore.sharedFocusStrict(ctx)
+    val syncedRemainMs = (syncedUntil - nowMs).coerceAtLeast(0L)
+    val isSyncedFocusActive = syncedRemainMs > 0L
+    val isSyncedTest = syncedTitle.contains("TEST", ignoreCase = true)
 
     var workMins by remember { mutableStateOf(u.pomodoroWorkMinutes) }
     var breakMins by remember { mutableStateOf(u.pomodoroBreakMinutes) }
@@ -288,18 +307,29 @@ fun FocusTimerScreen(
                     drawArc(phaseColor, -90f, animProgress * 360f, false, style = stroke)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val displaySecs = if (isSyncedFocusActive) (syncedRemainMs / 1000L).toInt() else secondsLeft
+                    val dialText = if (displaySecs >= 3600) {
+                        "%d:%02d:%02d".format(displaySecs / 3600, (displaySecs % 3600) / 60, displaySecs % 60)
+                    } else {
+                        "%02d:%02d".format(displaySecs / 60, displaySecs % 60)
+                    }
                     Text(
-                        text = "%02d:%02d".format(secondsLeft / 60, secondsLeft % 60),
-                        fontSize = 54.sp,
+                        text = dialText,
+                        fontSize = if (displaySecs >= 3600) 44.sp else 54.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-1).sp,
                         color = colors.onBackground
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = phaseLabel,
+                        text = when {
+                            isSyncedTest -> "TEST FOCUS"
+                            isSyncedFocusActive && syncedStrict -> "STRICT FOCUS"
+                            isSyncedFocusActive -> syncedTitle.ifBlank { "FOCUS ACTIVE" }.uppercase()
+                            else -> phaseLabel
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        color = phaseColor,
+                        color = if (isSyncedFocusActive) colors.error else phaseColor,
                         letterSpacing = 1.6.sp
                     )
                     if (coinsEarned > 0) {
@@ -308,6 +338,44 @@ fun FocusTimerScreen(
                             text = "+$coinsEarned ${labels.currency} earned today",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primary
+                        )
+                    }
+                }
+            }
+
+            if (isSyncedFocusActive) {
+                if (isSyncedTest || !syncedStrict) {
+                    Button(
+                        onClick = {
+                            HardFocusController.stopHardFocus(ctx)
+                            AutoMirrorEngine.notifyLocalChange(ctx)
+                            nowMs = System.currentTimeMillis()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.error,
+                            contentColor = colors.onError
+                        )
+                    ) {
+                        Text(
+                            text = if (isSyncedTest) "Leave Test Focus" else "Leave Focus",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.error.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Strict Focus active · locked until timer ends",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.error,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         )
                     }
                 }

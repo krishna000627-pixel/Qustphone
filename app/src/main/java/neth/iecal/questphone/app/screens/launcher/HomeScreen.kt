@@ -365,6 +365,62 @@ fun HomeScreen(
                             modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { viewModel.toggleTimeCLock() })
                         )
                         Spacer(Modifier.height(2.dp))
+                        // Live synced Focus / Pomodoro banner when Focus is active
+                        var focusTickMs by remember { mutableStateOf(System.currentTimeMillis()) }
+                        val homeFocusUntil = neth.iecal.questphone.core.rules.UnifiedRulesStore.sharedFocusUntil(context)
+                        LaunchedEffect(homeFocusUntil) {
+                            while (homeFocusUntil > System.currentTimeMillis()) {
+                                kotlinx.coroutines.delay(1000)
+                                focusTickMs = System.currentTimeMillis()
+                            }
+                        }
+                        val homeFocusRemain = (homeFocusUntil - focusTickMs).coerceAtLeast(0L)
+                        if (homeFocusRemain > 0L) {
+                            val homeFocusTitle = neth.iecal.questphone.core.rules.UnifiedRulesStore.sharedFocusTitle(context)
+                            val homeFocusStrict = neth.iecal.questphone.core.rules.UnifiedRulesStore.sharedFocusStrict(context)
+                            val homeFocusTest = homeFocusTitle.contains("TEST", ignoreCase = true)
+                            val fSec = (homeFocusRemain / 1000L).toInt()
+                            val fTime = if (fSec >= 3600) "%d:%02d:%02d".format(fSec / 3600, (fSec % 3600) / 60, fSec % 60)
+                                        else "%02d:%02d".format(fSec / 60, fSec % 60)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp)
+                                    .clickable { navController?.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true } }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (homeFocusTest) "TEST FOCUS · $fTime" else "FOCUS ACTIVE · $fTime",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                        Text(
+                                            text = (homeFocusTitle.ifBlank { "Focus Pomodoro" }) + " · Tap for Pomodoro",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (homeFocusTest || !homeFocusStrict) {
+                                        TextButton(onClick = {
+                                            neth.iecal.questphone.core.focus.HardFocusController.stopHardFocus(context)
+                                            neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(context)
+                                            focusTickMs = System.currentTimeMillis()
+                                        }) {
+                                            Text("Leave", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         val homeLabels = LocalCustomTheme.current.labels
                         Text(
                             text = homeLabels.questsHeader,

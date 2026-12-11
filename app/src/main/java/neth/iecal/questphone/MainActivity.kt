@@ -218,8 +218,11 @@ class MainActivity : ComponentActivity() {
                     NavHost(
                         navController = navController,
                         startDestination = when {
+                            intent?.getStringExtra(neth.iecal.questphone.core.focus.BacklogWallActivity.EXTRA_OPEN_ROUTE) != null ->
+                                intent.getStringExtra(neth.iecal.questphone.core.focus.BacklogWallActivity.EXTRA_OPEN_ROUTE)!!
                             questId != null -> "${RootRoute.ViewQuest.route}${questId}"
                             !isOnboarded -> RootRoute.OnBoard.route
+                            neth.iecal.questphone.core.rules.UnifiedRulesStore.isHardFocusActive(context) -> RootRoute.FocusTimer.route
                             else -> RootRoute.HomeScreen.route
                         },
                         popEnterTransition = { fadeIn(animationSpec = tween(700)) },
@@ -521,10 +524,29 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleNotificationIntent(intent)
+        val requestedRoute = intent.getStringExtra(neth.iecal.questphone.core.focus.BacklogWallActivity.EXTRA_OPEN_ROUTE)
+        if (!requestedRoute.isNullOrBlank()) {
+            navControllerRef?.let { nav ->
+                if (nav.currentDestination?.route != requestedRoute) {
+                    runCatching { nav.navigate(requestedRoute) { launchSingleTop = true } }
+                }
+            }
+            return
+        }
         val isHomeIntent = intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_HOME)
         if (isHomeIntent) {
-            if (neth.iecal.questphone.core.services.AppBlockerServiceInfo.deepFocus.isRunning) return
+            val focusActive = neth.iecal.questphone.core.rules.UnifiedRulesStore.isHardFocusActive(this) ||
+                neth.iecal.questphone.core.services.AppBlockerServiceInfo.deepFocus.isRunning
+            if (focusActive) {
+                navControllerRef?.let { nav ->
+                    val focusRoute = neth.iecal.questphone.app.navigation.RootRoute.FocusTimer.route
+                    if (nav.currentDestination?.route != focusRoute) {
+                        runCatching { nav.navigate(focusRoute) { launchSingleTop = true } }
+                    }
+                }
+                return
+            }
             navControllerRef?.let { nav ->
                 val homeRoute = neth.iecal.questphone.app.navigation.RootRoute.HomeScreen.route
                 if (nav.currentDestination?.route != homeRoute) {

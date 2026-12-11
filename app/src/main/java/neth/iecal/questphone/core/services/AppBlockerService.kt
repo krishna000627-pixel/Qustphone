@@ -589,7 +589,7 @@ class AppBlockerService : Service() {
         }
         // Focus mode: block non-study apps during 07:50-16:00 weekdays
         val unifiedHardFocus = UnifiedRulesStore.isHardFocusActive(applicationContext)
-        if ((isFocusMode() || unifiedHardFocus) && foregroundPackage !in STUDY_WHITELIST && foregroundPackage != packageName) {
+        if ((isFocusMode() || unifiedHardFocus) && foregroundPackage !in STUDY_WHITELIST && foregroundPackage != packageName && foregroundPackage != "com.krishna.questblock") {
             try {
                 val wall = Intent(this, BacklogWallActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
