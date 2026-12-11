@@ -106,8 +106,7 @@ private fun ActiveBoostsItem(item: InventoryItem, remainingTime: String) {
             }
             SettingsBadge(
                 text = remainingTime,
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer
+                color = cs.primary
             )
         }
     }

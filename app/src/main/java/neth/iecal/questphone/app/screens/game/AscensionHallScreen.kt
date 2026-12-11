@@ -337,8 +337,7 @@ fun AscensionHallScreen(
                     actions = {
                         SettingsBadge(
                             text = "${s.grade} · ${s.battlePower}",
-                            containerColor = cs.primaryContainer,
-                            contentColor = cs.onPrimaryContainer
+                            color = cs.primary
                         )
                         IconButton(onClick = { showSettings = true }) {
                             Icon(Icons.Rounded.Settings, "Settings", tint = cs.onSurfaceVariant)
@@ -471,8 +470,7 @@ private fun RealmTab(s: AscensionState, vm: AscensionHallViewModel, navControlle
                         if (done) {
                             SettingsBadge(
                                 text = "Done",
-                                containerColor = cs.primaryContainer,
-                                contentColor = cs.onPrimaryContainer
+                                color = cs.primary
                             )
                         } else {
                             FilledTonalButton(
@@ -512,8 +510,7 @@ private fun RealmTab(s: AscensionState, vm: AscensionHallViewModel, navControlle
                         if (s.bossDefeated) {
                             SettingsBadge(
                                 text = "Defeated this week",
-                                containerColor = cs.primaryContainer,
-                                contentColor = cs.onPrimaryContainer
+                                color = cs.primary
                             )
                         } else {
                             LinearProgressIndicator(

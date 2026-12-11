@@ -273,8 +273,7 @@ fun BossBattleScreen(navController: NavController, vm: BossBattleViewModel = hil
                                 )
                                 SettingsBadge(
                                     text = "${b.hpMax - hp} DMG",
-                                    containerColor = cs.primaryContainer,
-                                    contentColor = cs.onPrimaryContainer
+                                    color = cs.primary
                                 )
                             }
                             Text(

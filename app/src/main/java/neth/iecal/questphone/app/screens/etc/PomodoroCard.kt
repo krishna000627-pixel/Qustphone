@@ -93,8 +93,7 @@ fun PomodoroCard() {
         ) {
             SettingsBadge(
                 text = phaseLabel,
-                containerColor = phaseColor.copy(alpha = 0.14f),
-                contentColor = phaseColor
+                color = phaseColor
             )
 
             Box(

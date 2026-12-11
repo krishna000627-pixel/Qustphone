@@ -178,8 +178,7 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                             if (s.bossDefeated) {
                                 SettingsBadge(
                                     text = "Defeated this week",
-                                    containerColor = cs.primaryContainer,
-                                    contentColor = cs.onPrimaryContainer
+                                    color = cs.primary
                                 )
                             } else {
                                 LinearProgressIndicator(

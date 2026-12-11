@@ -757,6 +757,8 @@ private fun BuySellResult.toMsg() = when (this) {
 
 @Composable
 fun PriceChart(prices: List<Float>, lineColor: Color, modifier: Modifier = Modifier) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val dotColor = MaterialTheme.colorScheme.onSurface
     val mn = remember(prices) { prices.min() }
     val mx = remember(prices) { prices.max() }
     val rng = (mx - mn).coerceAtLeast(0.01f)

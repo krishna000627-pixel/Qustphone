@@ -196,8 +196,7 @@ fun RivalScreen(navController: NavController, vm: RivalViewModel = hiltViewModel
 
                         SettingsBadge(
                             text = "VS",
-                            containerColor = if (winning) cs.primaryContainer else cs.errorContainer,
-                            contentColor = if (winning) cs.onPrimaryContainer else cs.onErrorContainer
+                            color = if (winning) cs.primary else cs.error
                         )
 
                         Column(
