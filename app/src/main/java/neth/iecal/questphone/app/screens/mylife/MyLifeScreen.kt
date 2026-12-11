@@ -24,7 +24,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.compose.foundation.shape.CircleShape
 import neth.iecal.questphone.app.navigation.RootRoute
+import neth.iecal.questphone.app.screens.etc.SettingsTopBar
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -64,13 +66,15 @@ fun MyLifeScreen(navController: NavController) {
     }
 }
 
+
 // ─── Passcode Screen ──────────────────────────────────────────────────────────
 
 @Composable
 private fun MyLifePasscodeScreen(onBack: () -> Unit, onSuccess: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
     var input by remember { mutableStateOf("") }
-    var shake  by remember { mutableStateOf(false) }
-    var error  by remember { mutableStateOf(false) }
+    var shake by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
 
     LaunchedEffect(shake) {
         if (shake) {
@@ -81,60 +85,54 @@ private fun MyLifePasscodeScreen(onBack: () -> Unit, onSuccess: () -> Unit) {
         }
     }
 
-    ScrollSurface(modifier = Modifier.fillMaxSize()) {
+    Scaffold(
+        containerColor = cs.background,
+        topBar = {
+            SettingsTopBar(
+                title = "My Life",
+                subtitle = "Private Journal & Profile",
+                onBack = onBack
+            )
+        }
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .padding(padding)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Icon ornament
-            Text("𑀩", fontSize = 40.sp, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(8.dp))
             Text(
-                "My Life",
-                fontSize = 28.sp,
+                text = "Enter Passcode",
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Serif,
-                color = MaterialTheme.colorScheme.onSurface,
-                letterSpacing = 3.sp
+                color = cs.onSurface
             )
+            Spacer(Modifier.height(6.dp))
             Text(
-                "मेरा जीवन",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontFamily = FontFamily.Serif,
-                fontStyle = FontStyle.Italic
+                text = if (error) "Incorrect passcode" else "4-digit PIN required",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (error) cs.error else cs.onSurfaceVariant
             )
-            Spacer(Modifier.height(40.dp))
 
-            Text(
-                "Enter Passcode",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontFamily = FontFamily.Serif,
-                letterSpacing = 2.sp
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Dot indicators
             AnimatedContent(
                 targetState = if (shake) "shake" else input.length.toString(),
                 label = "dots"
-            ) { state ->
+            ) { _ ->
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     repeat(4) { i ->
                         Box(
                             modifier = Modifier
                                 .size(14.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(CircleShape)
                                 .background(
                                     when {
-                                        error -> MaterialTheme.colorScheme.primary
-                                        i < input.length -> MaterialTheme.colorScheme.onSurface
-                                        else -> MaterialTheme.colorScheme.outlineVariant
+                                        error -> cs.error
+                                        i < input.length -> cs.primary
+                                        else -> cs.surfaceContainerHighest
                                     }
                                 )
                         )
@@ -142,24 +140,13 @@ private fun MyLifePasscodeScreen(onBack: () -> Unit, onSuccess: () -> Unit) {
                 }
             }
 
-            if (error) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Incorrect passcode",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontFamily = FontFamily.Serif
-                )
-            }
+            Spacer(Modifier.height(32.dp))
 
-            Spacer(Modifier.height(28.dp))
-
-            // Numpad
             val keys = listOf(
                 listOf("1", "2", "3"),
                 listOf("4", "5", "6"),
                 listOf("7", "8", "9"),
-                listOf("←", "0", "↩")
+                listOf("DEL", "0", "OK")
             )
 
             keys.forEach { row ->
@@ -170,8 +157,8 @@ private fun MyLifePasscodeScreen(onBack: () -> Unit, onSuccess: () -> Unit) {
                     row.forEach { key ->
                         PasscodeKey(key) {
                             when (key) {
-                                "←" -> { if (input.isNotEmpty()) input = input.dropLast(1) }
-                                "↩" -> {
+                                "DEL" -> if (input.isNotEmpty()) input = input.dropLast(1)
+                                "OK" -> {
                                     if (input == MyLifeStorage.PASSCODE) {
                                         onSuccess()
                                     } else {
@@ -193,145 +180,91 @@ private fun MyLifePasscodeScreen(onBack: () -> Unit, onSuccess: () -> Unit) {
                     }
                 }
             }
-
-            Spacer(Modifier.height(32.dp))
-            TextButton(
-                onClick = onBack,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            ) {
-                Text("← Back", fontFamily = FontFamily.Serif)
-            }
         }
     }
 }
 
 @Composable
 private fun PasscodeKey(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(68.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+    val cs = MaterialTheme.colorScheme
+    val isAction = label == "DEL" || label == "OK"
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(68.dp),
+        shape = CircleShape,
+        color = if (label == "OK") cs.primary else cs.surfaceContainerLow,
+        border = if (label == "OK") null else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
     ) {
-        Text(
-            label,
-            fontSize = 20.sp,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                fontSize = if (isAction) 13.sp else 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (label == "OK") cs.onPrimary else cs.onSurface
+            )
+        }
     }
 }
 
 // ─── Main Tabbed Screen ───────────────────────────────────────────────────────
 
-private val tabs = listOf(
-    "📜" to "About",
-    "🔯" to "Kundali",
-    "🕉" to "Spiritual",
-    "⚔" to "Struggles",
-    "📔" to "Journal"
-)
+private val tabs = listOf("About", "Kundali", "Spiritual", "Struggles", "Journal")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainMyLifeScreen(navController: NavController, onRequestSettings: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var data by remember { mutableStateOf(MyLifeStorage.load(ctx)) }
 
     fun reload() { data = MyLifeStorage.load(ctx) }
 
-    ScrollSurface(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = MaterialTheme.colorScheme.onSurface)
-                }
-                Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "✦  My Life  ✦",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Serif,
-                        color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 2.sp
-                    )
-                    Text(
-                        data.profile.name.ifBlank { "मेरा जीवन" },
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Serif,
-                        fontStyle = FontStyle.Italic
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onRequestSettings) {
-                    Icon(Icons.Default.Settings, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            // Decorative line
-            Box(Modifier.fillMaxWidth().height(2.dp).background(
-                Brush.horizontalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.secondary, Color.Transparent))
-            ))
-
-            // Tab row
-            ScrollableTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                edgePadding = 0.dp,
-                indicator = { tabPositions ->
-                    if (selectedTab < tabPositions.size) {
-                        Box(
-                            Modifier
-                                .tabIndicatorOffset(tabPositions[selectedTab])
-                                .height(2.5.dp)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
+    Scaffold(
+        containerColor = cs.background,
+        topBar = {
+            Column(modifier = Modifier.background(cs.background)) {
+                SettingsTopBar(
+                    title = "My Life",
+                    subtitle = data.profile.name.ifBlank { "Personal Archive" },
+                    onBack = { navController.popBackStack() },
+                    actions = {
+                        IconButton(onClick = onRequestSettings) {
+                            Icon(Icons.Default.Settings, "MyLife Settings", tint = cs.onSurfaceVariant)
+                        }
                     }
-                },
-                divider = {}
-            ) {
-                tabs.forEachIndexed { i, (icon, title) ->
-                    Tab(
-                        selected = selectedTab == i,
-                        onClick = { selectedTab = i },
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                )
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(tabs.size) { i ->
+                        val active = selectedTab == i
+                        Surface(
+                            onClick = { selectedTab = i },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) cs.primary else cs.surfaceContainerLow,
+                            border = if (active) null else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
                         ) {
-                            Text(icon, fontSize = 15.sp)
                             Text(
-                                title,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Serif,
-                                color = if (selectedTab == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (selectedTab == i) FontWeight.Bold else FontWeight.Normal
+                                text = tabs[i],
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
                     }
                 }
             }
-
-            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-
-            // Tab content
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -366,7 +299,7 @@ private fun ProfileSection(profile: MyLifeProfile) {
                 "॥ जीवन परिचय ॥",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Serif,
+                
                 color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -376,7 +309,7 @@ private fun ProfileSection(profile: MyLifeProfile) {
                 "Profile of the Soul",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontFamily = FontFamily.Serif,
+                
                 fontStyle = FontStyle.Italic,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -425,7 +358,7 @@ private fun ProfileSection(profile: MyLifeProfile) {
                         "In your own words:",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Serif,
+                        
                         fontStyle = FontStyle.Italic
                     )
                     Spacer(Modifier.height(4.dp))
@@ -433,7 +366,7 @@ private fun ProfileSection(profile: MyLifeProfile) {
                         "\"${profile.spiritualDescription}\"",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Serif,
+                        
                         fontStyle = FontStyle.Italic,
                         lineHeight = 20.sp
                     )
@@ -448,12 +381,12 @@ private fun ProfileSection(profile: MyLifeProfile) {
                 if (profile.dharma.isNotBlank()) {
                     Text(
                         "Life Purpose:",
-                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         "\"${profile.dharma}\"",
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Serif,
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, 
                         fontStyle = FontStyle.Italic, lineHeight = 19.sp
                     )
                     Spacer(Modifier.height(10.dp))
@@ -461,17 +394,17 @@ private fun ProfileSection(profile: MyLifeProfile) {
                 if (profile.fiveYearGoal.isNotBlank()) {
                     Text(
                         "5-Year Vision:",
-                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         "\"${profile.fiveYearGoal}\"",
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Serif,
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, 
                         fontStyle = FontStyle.Italic, lineHeight = 19.sp
                     )
                 }
                 if (profile.dharma.isBlank() && profile.fiveYearGoal.isBlank()) {
-                    Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif)
+                    Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant, )
                 }
             }
         }
@@ -490,12 +423,12 @@ internal fun ProfileRow(label: String, value: String) {
     ) {
         Text(
             label,
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif,
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
             modifier = Modifier.weight(0.45f)
         )
         Text(
             value,
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Serif,
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, 
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(0.55f),
             textAlign = TextAlign.End
@@ -510,7 +443,7 @@ internal fun SectionTitle(title: String) {
         title,
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Serif,
+        
         color = MaterialTheme.colorScheme.primary,
         letterSpacing = 1.sp
     )
@@ -531,13 +464,13 @@ private fun KundaliSection() {
         item {
             Text(
                 "॥ जन्म कुंडली ॥",
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, 
                 color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 "Birth Chart — Vedic Jyotish (Lahiri Ayanamsa)",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif,
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
                 fontStyle = FontStyle.Italic, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(4.dp))
@@ -575,12 +508,12 @@ private fun KundaliSection() {
                 Text(
                     "Purva Phalguni (पूर्व फाल्गुनी)",
                     fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface
+                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     KundaliData.nakshatraDetails,
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif,
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
                     lineHeight = 20.sp
                 )
             }
@@ -605,7 +538,7 @@ private fun KundaliSection() {
                         Text(
                             "${house.number}",
                             color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp,
-                            fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold
+                             fontWeight = FontWeight.Bold
                         )
                     }
                     Spacer(Modifier.width(10.dp))
@@ -614,7 +547,7 @@ private fun KundaliSection() {
                             Text(
                                 "${house.sign} · ${house.signHindi}",
                                 fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface
+                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             if (house.occupants != "—") {
                                 Spacer(Modifier.width(6.dp))
@@ -624,20 +557,20 @@ private fun KundaliSection() {
                                         .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f))
                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                 ) {
-                                    Text(house.occupants, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Serif)
+                                    Text(house.occupants, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface, )
                                 }
                             }
                         }
                         Text(
                             house.significance,
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.primary,
-                            fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic
+                             fontStyle = FontStyle.Italic
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             house.themes,
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Serif, lineHeight = 18.sp
+                             lineHeight = 18.sp
                         )
                     }
                 }
@@ -664,19 +597,19 @@ private fun KundaliSection() {
                         Text(
                             yoga.name,
                             fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface
+                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             yoga.description,
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic
+                             fontStyle = FontStyle.Italic
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             yoga.effect,
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Serif, lineHeight = 18.sp
+                             lineHeight = 18.sp
                         )
                     }
                 }
@@ -690,7 +623,7 @@ private fun KundaliSection() {
                 Text(
                     "Based on Moon in Purva Phalguni (Venus nakshatra) — 54% elapsed at birth.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic
+                     fontStyle = FontStyle.Italic
                 )
             }
         }
@@ -715,7 +648,7 @@ private fun KundaliSection() {
                         Text(
                             dasha.planet,
                             fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Serif,
+                            
                             color = if (dasha.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                         if (dasha.isCurrent) {
@@ -732,14 +665,14 @@ private fun KundaliSection() {
                         Spacer(Modifier.weight(1f))
                         Text(
                             "${dasha.from} – ${dasha.to}",
-                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif
+                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
                         )
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         dasha.note,
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Serif, lineHeight = 17.sp
+                         lineHeight = 17.sp
                     )
                 }
             }
@@ -752,7 +685,7 @@ private fun KundaliSection() {
                 Text(
                     "Insights from the Red Book of Persian-Vedic astrology. Each placement carries its own karmic debt and remedy.",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, lineHeight = 17.sp
+                     fontStyle = FontStyle.Italic, lineHeight = 17.sp
                 )
             }
         }
@@ -761,13 +694,13 @@ private fun KundaliSection() {
                 Text(
                     "${entry.house} · ${entry.planet}",
                     fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface
+                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     entry.insight,
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, lineHeight = 18.sp
+                     lineHeight = 18.sp
                 )
                 Spacer(Modifier.height(8.dp))
                 Box(
@@ -784,7 +717,7 @@ private fun KundaliSection() {
                         Text(
                             entry.remedy,
                             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Serif, lineHeight = 17.sp
+                             lineHeight = 17.sp
                         )
                     }
                 }
@@ -812,11 +745,11 @@ private fun KundaliSection() {
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(key, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Serif)
+                        Text(key, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             meaning, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Serif, lineHeight = 17.sp
+                             lineHeight = 17.sp
                         )
                     }
                 }
@@ -836,12 +769,12 @@ private fun PlanetRow(planet: KundaliData.Planet) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(0.35f)) {
                 Text(planet.name, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface)
-                Text(planet.nameHindi, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif)
+                     color = MaterialTheme.colorScheme.onSurface)
+                Text(planet.nameHindi, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, )
             }
             Column(modifier = Modifier.weight(0.35f)) {
-                Text("${planet.sign} ${planet.degree}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif)
-                Text("H${planet.house} · ${planet.nakshatra} P${planet.pada}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif)
+                Text("${planet.sign} ${planet.degree}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, )
+                Text("H${planet.house} · ${planet.nakshatra} P${planet.pada}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, )
             }
             Box(
                 modifier = Modifier
@@ -852,7 +785,7 @@ private fun PlanetRow(planet: KundaliData.Planet) {
             ) {
                 Text(
                     "Lord: ${planet.lord}",
-                    fontSize = 9.sp, color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Serif
+                    fontSize = 9.sp, color = MaterialTheme.colorScheme.primary, 
                 )
             }
         }
@@ -860,7 +793,7 @@ private fun PlanetRow(planet: KundaliData.Planet) {
         Text(
             planet.effects,
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontFamily = FontFamily.Serif, lineHeight = 17.sp
+             lineHeight = 17.sp
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), modifier = Modifier.padding(top = 6.dp))
     }
@@ -878,13 +811,13 @@ private fun SpiritualSection(data: MyLifeAllData) {
         item {
             Text(
                 "॥ आध्यात्मिक जगत् ॥",
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, 
                 color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 "Spiritual Cosmos — Personal Sacred Universe",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif,
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
                 fontStyle = FontStyle.Italic, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(4.dp))
@@ -922,7 +855,7 @@ private fun SpiritualSection(data: MyLifeAllData) {
                 Text(
                     "Being of Vasistha Gotra means your lineage descends spiritually from Maharishi Vasistha — one of the Saptarishis (Seven Divine Sages). The Vasistha gotra carries deep Vedic wisdom, mastery of Yoga, and the blessing of clarity. Rishi Vasistha was the cosmic guru who transmitted the Yoga Vasistha — one of the deepest scriptures on consciousness.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, lineHeight = 19.sp
+                     lineHeight = 19.sp
                 )
             }
         }
@@ -938,7 +871,7 @@ private fun SpiritualSection(data: MyLifeAllData) {
                     "• Moon in Leo Lagna — the king within. Spirituality for you is self-luminous, not borrowed from others.\n\n" +
                     "• Currently in Moon Mahadasha (2026–2036) — the Moon represents mind, mother, and devotion. This decade is designed for inner deepening.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, lineHeight = 20.sp
+                     lineHeight = 20.sp
                 )
             }
         }
@@ -955,14 +888,14 @@ private fun SpiritualSection(data: MyLifeAllData) {
                     Text(
                         mantra.title,
                         fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface
+                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (mantra.note.isNotBlank()) {
                         Spacer(Modifier.height(3.dp))
                         Text(
                             mantra.note,
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic
+                             fontStyle = FontStyle.Italic
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -977,7 +910,7 @@ private fun SpiritualSection(data: MyLifeAllData) {
                         Text(
                             mantra.text,
                             fontSize = 16.sp,
-                            fontFamily = FontFamily.Serif,
+                            
                             color = MaterialTheme.colorScheme.onSurface,
                             lineHeight = 26.sp,
                             textAlign = TextAlign.Center,
@@ -993,7 +926,7 @@ private fun SpiritualSection(data: MyLifeAllData) {
                     Text(
                         "No mantras added yet. Go to Settings (⚙) to add your personal mantras and prayers in Sanskrit or Devanagari.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, lineHeight = 18.sp
+                         fontStyle = FontStyle.Italic, lineHeight = 18.sp
                     )
                 }
             }
@@ -1014,10 +947,10 @@ private fun DivineEntry(title: String, subtitle: String, content: String, accent
         )
         Spacer(Modifier.width(10.dp))
         Column {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface)
-            Text(subtitle, fontSize = 10.sp, color = accent, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold,  color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, fontSize = 10.sp, color = accent,  fontStyle = FontStyle.Italic)
             Spacer(Modifier.height(6.dp))
-            Text(content, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif, lineHeight = 19.sp)
+            Text(content, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,  lineHeight = 19.sp)
         }
     }
 }
@@ -1033,14 +966,14 @@ private fun StrugglesSection(struggles: List<StruggleEntry>) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "No struggles recorded yet.",
-                    fontSize = 14.sp, fontFamily = FontFamily.Serif,
+                    fontSize = 14.sp, 
                     color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Go to Settings (⚙) to add your struggles.\nThey are kept here, away from easy reach.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic,
+                     fontStyle = FontStyle.Italic,
                     textAlign = TextAlign.Center, lineHeight = 18.sp
                 )
             }
@@ -1056,13 +989,13 @@ private fun StrugglesSection(struggles: List<StruggleEntry>) {
         item {
             Text(
                 "॥ संघर्ष · Struggles ॥",
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, 
                 color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 "What I carry — recorded for the soul",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif,
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, 
                 fontStyle = FontStyle.Italic, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(4.dp))
@@ -1077,7 +1010,7 @@ private fun StrugglesSection(struggles: List<StruggleEntry>) {
                 Text(
                     "Ongoing",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
-                    fontFamily = FontFamily.Serif, letterSpacing = 1.sp
+                     letterSpacing = 1.sp
                 )
             }
             items(active, key = { it.id }) { s -> StruggleCard(s) }
@@ -1089,7 +1022,7 @@ private fun StrugglesSection(struggles: List<StruggleEntry>) {
                 Text(
                     "Overcome ✓",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
-                    fontFamily = FontFamily.Serif, letterSpacing = 1.sp
+                     letterSpacing = 1.sp
                 )
             }
             items(overcome, key = { it.id }) { s -> StruggleCard(s) }
@@ -1118,7 +1051,7 @@ private fun StruggleCard(entry: StruggleEntry) {
                 Text(
                     entry.title,
                     fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurface,
+                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 if (entry.isOvercome) {
@@ -1126,14 +1059,14 @@ private fun StruggleCard(entry: StruggleEntry) {
                 }
             }
             if (entry.dateAdded.isNotBlank()) {
-                Text(entry.dateAdded, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif)
+                Text(entry.dateAdded, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, )
             }
             if (entry.description.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     entry.description,
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, lineHeight = 18.sp
+                     lineHeight = 18.sp
                 )
             }
         }
@@ -1173,12 +1106,12 @@ private fun JournalSection(
                     TextButton(
                         onClick = { selectedEntry = null },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                    ) { Text("← Back", fontFamily = FontFamily.Serif) }
+                    ) { Text("← Back", ) }
                     Spacer(Modifier.weight(1f))
                     Text(
                         SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
                             .format(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(entry.date) ?: Date()),
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Serif
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, 
                     )
                     Spacer(Modifier.weight(1f))
                     TextButton(
@@ -1188,7 +1121,7 @@ private fun JournalSection(
                             selectedEntry = null
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-                    ) { Text("Save", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold) }
+                    ) { Text("Save",  fontWeight = FontWeight.Bold) }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
 
@@ -1202,7 +1135,7 @@ private fun JournalSection(
                         Text(
                             "Write freely... this scroll holds only your truth.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            fontFamily = FontFamily.Serif,
+                            
                             fontStyle = FontStyle.Italic,
                             fontSize = 13.sp
                         )
@@ -1217,7 +1150,7 @@ private fun JournalSection(
                         unfocusedContainerColor = Color.Transparent
                     ),
                     textStyle = androidx.compose.ui.text.TextStyle(
-                        fontFamily = FontFamily.Serif,
+                        
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 24.sp
@@ -1237,7 +1170,7 @@ private fun JournalSection(
         item {
             Text(
                 "॥ दैनन्दिनी · Journal ॥",
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, 
                 color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(4.dp))
@@ -1259,15 +1192,15 @@ private fun JournalSection(
             ) {
                 Column {
                     Text(
-                        "✦ Today · $todayDisplay",
+                        "Today · $todayDisplay",
                         fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onPrimary
+                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         if (todayEntry != null) "Continue writing..." else "Begin today's entry...",
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
-                        fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic
+                         fontStyle = FontStyle.Italic
                     )
                 }
             }
@@ -1279,7 +1212,7 @@ private fun JournalSection(
                 Text(
                     "Your journal is empty.\nBegin writing and it will remember.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic,
+                     fontStyle = FontStyle.Italic,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1317,15 +1250,15 @@ private fun JournalEntryCard(entry: JournalEntry, onClick: () -> Unit) {
     ) {
         Column {
             Text(displayDate, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.primary)
+                 color = MaterialTheme.colorScheme.primary)
             if (preview.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(preview, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Serif, lineHeight = 17.sp)
+                     lineHeight = 17.sp)
             }
             if (entry.lastEdited.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text("Last edited: ${entry.lastEdited}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Serif)
+                Text("Last edited: ${entry.lastEdited}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, )
             }
         }
     }

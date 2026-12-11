@@ -3,6 +3,7 @@ package neth.iecal.questphone.app.screens.etc
 import android.app.DatePickerDialog
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -213,82 +214,80 @@ class StudyTrackerViewModel @Inject constructor(
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class)
+// ── Remastered Material 3 Study Tracker UI ────────────────────────────────────
+
 @Composable
 fun StudyTrackerScreen(
     navController: NavController,
     vm: StudyTrackerViewModel = hiltViewModel()
 ) {
+    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val refreshKey by vm.refreshKey.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
-    val tabs = listOf("Home", "Mocks", "Classes")
+    val tabs = listOf("Overview", "Mocks", "Classes")
 
-    // Auto-sync screen time on open
     LaunchedEffect(Unit) { vm.syncScreenTimeToday(ctx) }
 
     if (showSettings) {
-        StudySettingsScreen(vm, onBack = { showSettings = false })
+        StudySettingsScreen(vm = vm, onBack = { showSettings = false })
         return
     }
 
+    val exam = remember(refreshKey) { vm.userRepository.userInfo.studyTargetExam }
+
     Scaffold(
+        containerColor = cs.background,
         topBar = {
-            Column {
+            Column(modifier = Modifier.background(cs.background)) {
+                SettingsTopBar(
+                    title = "Study Tracker",
+                    subtitle = exam.ifBlank { "Track hours, mocks & classes" },
+                    onBack = { navController.popBackStack() },
+                    actions = {
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Default.Settings, "Study Settings", tint = cs.onSurfaceVariant)
+                        }
+                    }
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .statusBarsPadding()
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Study Tracker", fontWeight = FontWeight.Black,
-                            fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
-                        val exam = vm.userRepository.userInfo.studyTargetExam
-                        if (exam.isNotBlank())
-                            Text(exam, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                TabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                ) {
-                    tabs.forEachIndexed { i, t ->
-                        Tab(
-                            selected = selectedTab == i,
+                    tabs.forEachIndexed { i, title ->
+                        val active = selectedTab == i
+                        Surface(
                             onClick = { selectedTab = i },
-                            text = {
-                                Text(t, fontSize = 13.sp,
-                                    color = if (selectedTab == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = if (selectedTab == i) FontWeight.Bold else FontWeight.Normal)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) cs.primary else cs.surfaceContainerLow,
+                            border = if (active) null else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = title,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) cs.onPrimary else cs.onSurfaceVariant
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0)
+        }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
             when (selectedTab) {
                 0 -> HomeTab(vm, refreshKey, ctx)
                 1 -> MocksTab(vm, refreshKey)
@@ -298,315 +297,335 @@ fun StudyTrackerScreen(
     }
 }
 
-// ── Home tab ──────────────────────────────────────────────────────────────────
-
 @Composable
 private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
-    val info = vm.userRepository.userInfo
+    val cs = MaterialTheme.colorScheme
+    val info = remember(refreshKey) { vm.userRepository.userInfo }
     val today = LocalDate.now().toString()
-    val todayHours = vm.getTodayTotalHours()
-    val quotaHours = info.dailyStudyQuotaHours
+    val todayHours = remember(refreshKey) { vm.getTodayTotalHours() }
+    val quotaHours = info.dailyStudyQuotaHours.coerceAtLeast(0.5f)
     val fraction = (todayHours / quotaHours).coerceIn(0f, 1f)
-    val lastMock = info.studyMockScores.firstOrNull()
-    val lastPct = lastMock?.let { it.obtainedMarks * 100f / it.totalMarks.coerceAtLeast(1) }
-    val appUsage = remember(refreshKey) { vm.getTodayScreenTimeMs(ctx) }
-    val totalAppMs = appUsage.values.sumOf { it }
-    val classHours = info.studyDailyLogHours[today] ?: 0f
-    val screenHours = info.studyDailyLogHours["screen_$today"] ?: 0f
-
-    val daysLeft = remember(refreshKey) {
+    val screenTimeMap = remember(refreshKey) { vm.getTodayScreenTimeMs(ctx) }
+    val dayOfWeek = LocalDate.now().dayOfWeek.value
+    val todayClasses = remember(refreshKey) {
+        info.studyClasses.filter { dayOfWeek in it.daysOfWeek }
+    }
+    val daysLeft = remember(info.studyTargetDate) {
         runCatching {
-            ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(info.studyTargetDate))
+            ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(info.studyTargetDate)).toInt()
         }.getOrNull()
     }
 
     LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(vertical = 16.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Exam countdown
+        // Exam countdown card
         item {
-            DarkCard(Modifier.fillMaxWidth(),
-                accentColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) {
-                Row(Modifier.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Column {
-                        if (info.studyTargetExam.isBlank()) {
-                            Text("Set up your exam", fontWeight = FontWeight.Bold)
-                            Text("Tap Settings to configure", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            Text("${info.studyTargetExam}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            if (daysLeft != null)
-                                Text("$daysLeft days remaining", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                            else
-                                Text("Set exam date in Settings", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (daysLeft != null) {
-                        Box(Modifier.size(52.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)), Alignment.Center) {
-                            Text("$daysLeft", fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Today's progress
-        item {
-            DarkCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Today's Progress", fontWeight = FontWeight.Bold)
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth().height(10.dp),
-                        color = if (fraction >= 1f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
-                    )
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text("${String.format("%.1f", todayHours)}h total", fontWeight = FontWeight.SemiBold)
-                        Text("Goal: ${quotaHours}h", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                    }
-                    // Breakdown
-                    if (classHours > 0 || screenHours > 0) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (classHours > 0)
-                                Text("${String.format("%.1f", classHours)}h classes",
-                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (screenHours > 0)
-                                Text("📱 ${String.format("%.1f", screenHours)}h apps",
-                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (fraction >= 1f)
-                        Text("Daily goal hit! +${(todayHours * 5).toInt()} coins earned",
-                            color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-                }
-            }
-        }
-
-        // Study app time
-        if (totalAppMs > 0) {
-            item {
-                DarkCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("📱 Study Apps Today", fontWeight = FontWeight.Bold)
-                        Text(formatMs(totalAppMs), fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        appUsage.entries.sortedByDescending { it.value }.forEach { (pkg, ms) ->
-                            val name = runCatching {
-                                ctx.packageManager.getApplicationLabel(
-                                    ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-                            }.getOrDefault(pkg)
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text(name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatMs(ms), fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground)
-                            }
-                        }
-                    }
-                }
-            }
-        } else if (info.studyApps.isNotEmpty()) {
-            item {
-                DarkCard(Modifier.fillMaxWidth(), accentColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("📱", fontSize = 22.sp)
-                        Text("No study app time yet today", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        } else {
-            item {
-                DarkCard(Modifier.fillMaxWidth(), accentColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("💡", fontSize = 22.sp)
-                        Column {
-                            Text("Track study apps", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                            Text("Add apps like Unacademy in Settings",
-                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Mini stats
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniStatCard("", "${info.studyStreak}", "Streak", Modifier.weight(1f))
-                MiniStatCard("🪙", "${info.coins}", "Coins", Modifier.weight(1f))
-                MiniStatCard("", "${info.studyDailyLogHours.keys.count { !it.contains("_") }}", "Days", Modifier.weight(1f))
-            }
-        }
-
-        // Rank estimator
-        if (lastMock != null && lastPct != null) {
-            item {
-                DarkCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Rank Estimator", fontWeight = FontWeight.Bold)
-                        Text("Based on: ${lastMock.examName}",
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${lastMock.obtainedMarks}/${lastMock.totalMarks} (${lastPct.toInt()}%)",
-                            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, fontSize = 16.sp)
-                        Text(vm.estimateRank(info.studyTargetExam, lastPct),
-                            fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
-
-        // Subject breakdown
-        if (info.studySubjectHours.isNotEmpty()) {
-            item { Text("Subject Hours", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-            items(info.studySubjectHours.entries.sortedByDescending { it.value }.toList()) { (subj, hrs) ->
-                val maxHrs = info.studySubjectHours.values.maxOrNull() ?: 1f
-                Column(Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text(subj, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                        Text("${String.format("%.1f", hrs)}h", color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold)
-                    }
-                    LinearProgressIndicator(
-                        progress = { hrs / maxHrs },
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
-                    )
-                }
-            }
-        }
-
-        // Today's classes with tick
-        val todayClasses = info.studyClasses.filter {
-            LocalDate.now().dayOfWeek.value in it.daysOfWeek
-        }
-        if (todayClasses.isNotEmpty()) {
-            item { Text("Today's Classes", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-            items(todayClasses, key = { it.id }) { cls ->
-                val done = vm.isClassDoneToday(cls)
-                Row(Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (done) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        RoundedCornerShape(12.dp))
-                    .padding(12.dp),
-                    Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(cls.name, fontWeight = FontWeight.Medium)
+            SettingsSectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            "${cls.subject} · ${cls.durationHours}h · " +
-                            if (cls.startTime == "Recorded") "📼 Recorded" else cls.startTime,
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = info.studyTargetExam.ifBlank { "No Target Exam Set" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface
+                        )
+                        Text(
+                            text = when {
+                                daysLeft != null && daysLeft >= 0 -> "$daysLeft days remaining · ${info.studyTargetDate}"
+                                daysLeft != null -> "Exam date passed"
+                                else -> "Configure exam & target date in Settings"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
                         )
                     }
-                    if (done) {
-                        Text("Done", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold)
-                    } else {
-                        FilledTonalButton(
-                            onClick = { vm.markClassComplete(cls); },
-                            modifier = Modifier.height(36.dp),
-                            shape = RoundedCornerShape(8.dp)
-                        ) { Text("Mark Done", fontSize = 12.sp) }
+                    if (daysLeft != null && daysLeft >= 0) {
+                        SettingsBadge(text = "${daysLeft}d", color = cs.primary)
                     }
                 }
             }
         }
 
-        // Last 7 days chart
-        val recent = info.studyDailyLogHours.entries
-            .filter { !it.key.contains("_") }
-            .sortedByDescending { it.key }.take(7)
-        if (recent.isNotEmpty()) {
-            item { Text("Last 7 Days", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-            item {
-                DarkCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val maxH = recent.maxOf { it.value }
-                        recent.forEach { (date, hrs) ->
-                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp),
-                                Alignment.CenterVertically) {
-                                Text(date.takeLast(5), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(44.dp))
-                                LinearProgressIndicator(
-                                    progress = { hrs / maxH.coerceAtLeast(1f) },
-                                    modifier = Modifier.weight(1f).height(8.dp),
-                                    color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
-                                )
-                                Text("${String.format("%.1f", hrs)}h", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.width(38.dp))
+        // Daily progress card
+        item {
+            SettingsSectionCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Today's Study Quota",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface
+                        )
+                        SettingsBadge(
+                            text = "${String.format("%.1f", todayHours)}h / ${String.format("%.1f", quotaHours)}h",
+                            color = if (fraction >= 1f) Color(0xFF2E7D32) else cs.primary
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(50)),
+                        color = if (fraction >= 1f) Color(0xFF2E7D32) else cs.primary,
+                        trackColor = cs.surfaceContainerHighest
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (fraction >= 1f) "Daily goal reached" else "${String.format("%.1f", (quotaHours - todayHours).coerceAtLeast(0f))}h remaining",
+                            fontSize = 12.sp,
+                            color = if (fraction >= 1f) Color(0xFF2E7D32) else cs.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${info.studyStreak}d streak",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quick KPI row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MiniStatCard("STREAK", "${info.studyStreak}d", "Study Streak", Modifier.weight(1f))
+                MiniStatCard("MOCKS", "${info.studyMockScores.size}", "Tests Logged", Modifier.weight(1f))
+                MiniStatCard("CLASSES", "${info.studyClasses.size}", "Scheduled", Modifier.weight(1f))
+            }
+        }
+
+        // Today's classes
+        if (todayClasses.isNotEmpty()) {
+            item { SettingsSectionHeader("Today's Classes") }
+            items(todayClasses, key = { it.id }) { cls ->
+                val done = vm.isClassDoneToday(cls)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (done) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, if (done) cs.primary.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(cls.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = cs.onSurface)
+                            Text(
+                                text = "${cls.subject} · ${cls.durationHours}h · ${cls.startTime}",
+                                fontSize = 12.sp,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        if (done) {
+                            SettingsBadge(text = "Done", color = cs.primary)
+                        } else {
+                            FilledTonalButton(
+                                onClick = { vm.markClassComplete(cls) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Mark Done", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
             }
         }
+
+        // Study apps screen time
+        item { SettingsSectionHeader("Study App Screen Time") }
+        item {
+            SettingsSectionCard {
+                if (screenTimeMap.isEmpty()) {
+                    Text(
+                        text = "No tracked study app usage yet today. Add study apps in Settings.",
+                        fontSize = 13.sp,
+                        color = cs.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        screenTimeMap.entries.sortedByDescending { it.value }.forEach { (pkg, ms) ->
+                            val label = runCatching {
+                                val pm = ctx.packageManager
+                                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                            }.getOrDefault(pkg.substringAfterLast('.'))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(label, fontSize = 13.sp, color = cs.onSurface)
+                                Text(formatMs(ms), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recent 7-day history
+        val recentDays = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()).toString() }
+        item { SettingsSectionHeader("Last 7 Days") }
+        item {
+            SettingsSectionCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recentDays.forEach { date ->
+                        val hrs = info.studyDailyLogHours[date] ?: 0f
+                        val pct = (hrs / quotaHours).coerceIn(0f, 1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (date == today) "Today" else date.takeLast(5),
+                                fontSize = 11.sp,
+                                color = if (date == today) cs.primary else cs.onSurfaceVariant,
+                                fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.width(44.dp)
+                            )
+                            LinearProgressIndicator(
+                                progress = { pct },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(50)),
+                                color = cs.primary,
+                                trackColor = cs.surfaceContainerHighest
+                            )
+                            Text(
+                                text = "${String.format("%.1f", hrs)}h",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                modifier = Modifier.width(38.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(60.dp)) }
     }
 }
 
-// ── Mocks tab ─────────────────────────────────────────────────────────────────
-
 @Composable
 private fun MocksTab(vm: StudyTrackerViewModel, refreshKey: Int) {
-    val info = vm.userRepository.userInfo
+    val cs = MaterialTheme.colorScheme
+    val info = remember(refreshKey) { vm.userRepository.userInfo }
     var showAdd by remember { mutableStateOf(false) }
-    var examName by remember { mutableStateOf("") }
+    var examName by remember { mutableStateOf(info.studyTargetExam) }
     var obtained by remember { mutableStateOf("") }
     var total by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(vertical = 8.dp)) {
-
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         item {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Mock Tests", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                FilledTonalButton(onClick = { showAdd = !showAdd }) {
-                    Icon(Icons.Default.Add, null, Modifier.size(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsSectionHeader("Mock Tests (${info.studyMockScores.size})")
+                FilledTonalButton(
+                    onClick = { showAdd = !showAdd },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add")
+                    Text(if (showAdd) "Close" else "Log Mock", fontSize = 12.sp)
                 }
             }
         }
 
         if (showAdd) {
             item {
-                DarkCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Add Mock Score", fontWeight = FontWeight.SemiBold)
-                        OutlinedTextField(examName, { examName = it },
-                            label = { Text("Test name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                SettingsSectionCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = examName,
+                            onValueChange = { examName = it },
+                            label = { Text("Test / Exam Name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(obtained, { obtained = it },
-                                label = { Text("Scored") }, modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(total, { total = it },
-                                label = { Text("Total") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(
+                                value = obtained,
+                                onValueChange = { obtained = it },
+                                label = { Text("Score") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = total,
+                                onValueChange = { total = it },
+                                label = { Text("Out of") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
                         }
-                        OutlinedTextField(notes, { notes = it },
-                            label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth())
-                        Button(onClick = {
-                            val obt = obtained.toIntOrNull() ?: return@Button
-                            val tot = total.toIntOrNull() ?: return@Button
-                            if (examName.isBlank()) return@Button
-                            vm.addMockScore(MockTestScore(
-                                id = UUID.randomUUID().toString(),
-                                examName = examName, date = LocalDate.now().toString(),
-                                totalMarks = tot, obtainedMarks = obt, notes = notes
-                            ))
-                            examName = ""; obtained = ""; total = ""; notes = ""
-                            showAdd = false
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+                        OutlinedTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            label = { Text("Notes (optional)") },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                val obt = obtained.toFloatOrNull() ?: return@Button
+                                val tot = total.toFloatOrNull()?.takeIf { it > 0f } ?: return@Button
+                                vm.addMockScore(
+                                    MockTestScore(
+                                        id = UUID.randomUUID().toString(),
+                                        examName = examName.ifBlank { "Mock Test" },
+                                        date = LocalDate.now().toString(),
+                                        totalMarks = tot,
+                                        obtainedMarks = obt,
+                                        notes = notes
+                                    )
+                                )
+                                obtained = ""
+                                total = ""
+                                notes = ""
+                                showAdd = false
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Save Mock Score", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -614,434 +633,334 @@ private fun MocksTab(vm: StudyTrackerViewModel, refreshKey: Int) {
 
         if (info.studyMockScores.isEmpty()) {
             item {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("", fontSize = 40.sp)
-                        Text("No mock scores yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                SettingsEmptyState(
+                    title = "No mock tests logged",
+                    subtitle = "Tap Log Mock to track scores, percentages, and estimated rank."
+                )
             }
         } else {
-            items(info.studyMockScores, key = { it.id }) { score ->
-                val pct = score.obtainedMarks * 100f / score.totalMarks.coerceAtLeast(1)
-                var confirmDelete by remember { mutableStateOf(false) }
-                DarkCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-                            Column(Modifier.weight(1f)) {
-                                Text(score.examName, fontWeight = FontWeight.Bold)
-                                Text(score.date, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            items(info.studyMockScores.reversed(), key = { it.id }) { score ->
+                val pct = if (score.totalMarks > 0f) (score.obtainedMarks / score.totalMarks) * 100f else 0f
+                val badgeColor = when {
+                    pct >= 80f -> Color(0xFF2E7D32)
+                    pct >= 60f -> cs.primary
+                    else -> cs.error
+                }
+                val rankEst = vm.estimateRank(score.examName, pct)
+                SettingsSectionCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(score.examName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = cs.onSurface)
+                                Text(score.date, fontSize = 11.sp, color = cs.onSurfaceVariant)
                             }
-                            IconButton(onClick = { confirmDelete = true }, Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Delete, null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            SettingsBadge(
+                                text = "${String.format("%.0f", score.obtainedMarks)}/${String.format("%.0f", score.totalMarks)} (${String.format("%.1f", pct)}%)",
+                                color = badgeColor
+                            )
+                            IconButton(onClick = { vm.removeMockScore(score.id) }) {
+                                Icon(Icons.Default.Delete, "Delete", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                         }
-                        Text("${score.obtainedMarks}/${score.totalMarks} · ${pct.toInt()}%",
-                            color = when {
-                                pct >= 80f -> MaterialTheme.colorScheme.primary
-                                pct >= 60f -> MaterialTheme.colorScheme.primary
-                                else       -> MaterialTheme.colorScheme.error
-                            }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text(vm.estimateRank(info.studyTargetExam, pct),
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                        if (score.notes.isNotBlank())
-                            Text(score.notes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (confirmDelete) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
-                                Button(onClick = { vm.removeMockScore(score.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                                ) { Text("Delete") }
-                            }
+                        if (rankEst.isNotBlank()) {
+                            Text("Est. Rank: $rankEst", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.primary)
+                        }
+                        if (score.notes.isNotBlank()) {
+                            Text(score.notes, fontSize = 12.sp, color = cs.onSurfaceVariant)
                         }
                     }
                 }
             }
         }
+        item { Spacer(Modifier.height(60.dp)) }
     }
 }
 
-// ── Classes tab ───────────────────────────────────────────────────────────────
-
 @Composable
 private fun ClassesTab(vm: StudyTrackerViewModel, refreshKey: Int) {
-    val info = vm.userRepository.userInfo
+    val cs = MaterialTheme.colorScheme
+    val info = remember(refreshKey) { vm.userRepository.userInfo }
     var showAdd by remember { mutableStateOf(false) }
     var className by remember { mutableStateOf("") }
     var classSubject by remember { mutableStateOf("") }
-    var duration by remember { mutableStateOf("2") }
-    var startTime by remember { mutableStateOf("09:00") }
-    var selectedDays by remember { mutableStateOf(setOf<Int>()) }
-    val dayNames = listOf("M", "T", "W", "T", "F", "S", "S")
+    var duration by remember { mutableStateOf("2.0") }
+    var startTime by remember { mutableStateOf("16:00") }
+    var isRecorded by remember { mutableStateOf(false) }
+    var selectedDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5)) }
+    val dayLabels = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S")
 
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(vertical = 8.dp)) {
-
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         item {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Column {
-                    Text("Classes", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("${info.studyClasses.size} scheduled", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FilledTonalButton(onClick = { showAdd = !showAdd }) {
-                    Icon(Icons.Default.Add, null, Modifier.size(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsSectionHeader("Classes (${info.studyClasses.size})")
+                FilledTonalButton(
+                    onClick = { showAdd = !showAdd },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add Class")
+                    Text(if (showAdd) "Close" else "Add Class", fontSize = 12.sp)
                 }
             }
         }
 
         if (showAdd) {
             item {
-                val ctx = LocalContext.current
-                var isRecorded by remember { mutableStateOf(false) }
-                val timePicker = android.app.TimePickerDialog(ctx,
-                    { _, h, m -> startTime = "%02d:%02d".format(h, m) },
-                    9, 0, true)
-
-                DarkCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("New Class", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-
-                        // Name
-                        OutlinedTextField(className, { className = it },
-                            label = { Text("Class name e.g. Physics Batch A") },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true)
-
-                        // Subject — chips only from saved subjects
-                        Text("Subject", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        if (info.studySubjects.isEmpty()) {
-                            Text("Add subjects in Settings first",
-                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f))
-                        } else {
-                            Row(Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                info.studySubjects.forEach { subj ->
-                                    FilterChip(
-                                        selected = classSubject == subj,
-                                        onClick = { classSubject = subj },
-                                        label = { Text(subj, fontSize = 12.sp) }
-                                    )
-                                }
-                            }
-                        }
-
-                        // Live vs Recorded toggle
-                        Text("Class type", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Row(Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(4.dp)) {
-                            listOf(false to "🔴 Live", true to "📼 Recorded").forEach { (rec, label) ->
-                                Box(
-                                    Modifier.weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isRecorded == rec) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                        .clickable { isRecorded = rec }
-                                        .padding(vertical = 10.dp),
-                                    Alignment.Center
-                                ) {
-                                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        color = if (isRecorded == rec) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-
-                        // Duration
-                        Text("Duration", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("1", "1.5", "2", "2.5", "3").forEach { h ->
-                                FilterChip(selected = duration == h, onClick = { duration = h },
-                                    label = { Text("${h}h", fontSize = 12.sp) })
-                            }
-                        }
-
-                        // Start time — only for Live classes
-                        if (!isRecorded) {
-                            Text("Start time", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Row(Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = startTime, onValueChange = {},
-                                    label = { Text("HH:mm") },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true, readOnly = true
-                                )
-                                FilledTonalButton(onClick = { timePicker.show() }) { Text("Pick") }
-                            }
-                        }
-
-                        // Repeat days
-                        Text("Repeat on", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            dayNames.forEachIndexed { i, d ->
-                                val day = i + 1
-                                val sel = day in selectedDays
-                                Box(Modifier.size(36.dp).clip(CircleShape)
-                                    .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                                    .border(1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                                    .clickable { selectedDays = if (sel) selectedDays - day else selectedDays + day },
-                                    Alignment.Center) {
-                                    Text(d, fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        Button(onClick = {
-                            if (className.isNotBlank() && selectedDays.isNotEmpty()) {
-                                vm.addClass(StudyClass(
-                                    id = UUID.randomUUID().toString(),
-                                    name = className,
-                                    subject = classSubject,
-                                    durationHours = duration.toFloatOrNull() ?: 2f,
-                                    daysOfWeek = selectedDays.sorted(),
-                                    startTime = if (isRecorded) "Recorded" else startTime
-                                ))
-                                className = ""; classSubject = ""; selectedDays = emptySet()
-                                showAdd = false
-                            }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Add Class") }
-                    }
-                }
-            }
-        }
-
-        if (info.studyClasses.isEmpty() && !showAdd) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("", fontSize = 40.sp)
-                        Text("No classes yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Tap Add to schedule your coaching classes",
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
-                    }
-                }
-            }
-        } else {
-            items(info.studyClasses.toList(), key = { it.id }) { cls ->
-                val days = cls.daysOfWeek.joinToString(" · ") {
-                    listOf("Mon","Tue","Wed","Thu","Fri","Sat","Sun").getOrElse(it - 1) { "?" }
-                }
-                DarkCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(cls.name, fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (cls.subject.isNotBlank())
-                                Text(cls.subject, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("·", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${cls.durationHours}h", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("·", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                if (cls.startTime == "Recorded") "📼 Recorded" else cls.startTime,
-                                fontSize = 12.sp,
-                                color = if (cls.startTime == "Recorded") MaterialTheme.colorScheme.secondary else Color.Gray
+                SettingsSectionCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = className,
+                            onValueChange = { className = it },
+                            label = { Text("Class Name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = classSubject,
+                                onValueChange = { classSubject = it },
+                                label = { Text("Subject") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = duration,
+                                onValueChange = { duration = it },
+                                label = { Text("Hours") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.width(96.dp)
                             )
                         }
-                        Text(days, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(false to "Live", true to "Recorded").forEach { (rec, lbl) ->
+                                val active = isRecorded == rec
+                                Surface(
+                                    onClick = { isRecorded = rec },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (active) cs.primary else cs.surfaceContainerHigh
+                                ) {
+                                    Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = lbl,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (active) cs.onPrimary else cs.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (!isRecorded) {
+                            OutlinedTextField(
+                                value = startTime,
+                                onValueChange = { startTime = it },
+                                label = { Text("Start Time (e.g. 16:00)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            dayLabels.forEach { (d, lbl) ->
+                                val sel = d in selectedDays
+                                Surface(
+                                    onClick = {
+                                        selectedDays = if (sel) selectedDays - d else selectedDays + d
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = CircleShape,
+                                    color = if (sel) cs.primary else cs.surfaceContainerHigh
+                                ) {
+                                    Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = lbl,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (sel) cs.onPrimary else cs.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                if (className.isNotBlank() && selectedDays.isNotEmpty()) {
+                                    vm.addClass(
+                                        StudyClass(
+                                            id = UUID.randomUUID().toString(),
+                                            name = className.trim(),
+                                            subject = classSubject.ifBlank { "General" },
+                                            durationHours = duration.toFloatOrNull() ?: 2f,
+                                            daysOfWeek = selectedDays.sorted(),
+                                            startTime = if (isRecorded) "Recorded" else startTime
+                                        )
+                                    )
+                                    className = ""
+                                    classSubject = ""
+                                    showAdd = false
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Add Class", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
         }
+
+        if (info.studyClasses.isEmpty()) {
+            item {
+                SettingsEmptyState(
+                    title = "No classes scheduled",
+                    subtitle = "Add coaching or recorded lectures to log attendance toward your daily quota."
+                )
+            }
+        } else {
+            items(info.studyClasses, key = { it.id }) { cls ->
+                val dayNames = listOf("", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+                val days = cls.daysOfWeek.mapNotNull { dayNames.getOrNull(it) }.joinToString(", ")
+                SettingsSectionCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(cls.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = cs.onSurface)
+                            Text(
+                                text = "${cls.subject} · ${cls.durationHours}h · ${cls.startTime}",
+                                fontSize = 12.sp,
+                                color = cs.onSurfaceVariant
+                            )
+                            Text(days, fontSize = 11.sp, color = cs.primary, fontWeight = FontWeight.Medium)
+                        }
+                        IconButton(onClick = { vm.removeClass(cls.id) }) {
+                            Icon(Icons.Default.Delete, "Remove Class", tint = cs.error, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(60.dp)) }
     }
 }
-
-// ── Settings ──────────────────────────────────────────────────────────────────
 
 @Composable
 private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val info = vm.userRepository.userInfo
-    var exam by remember { mutableStateOf(info.studyTargetExam.ifBlank { "JEE" }) }
+    var exam by remember { mutableStateOf(info.studyTargetExam) }
     var targetDate by remember { mutableStateOf(info.studyTargetDate) }
     var subjectsText by remember { mutableStateOf(info.studySubjects.joinToString(", ")) }
-    var dailyGoal by remember { mutableStateOf(info.dailyStudyQuotaHours.toInt().toString()) }
+    var dailyGoal by remember { mutableStateOf(info.dailyStudyQuotaHours.toString()) }
     var saved by remember { mutableStateOf(false) }
-    var showAppPicker by remember { mutableStateOf(false) }
-    var appSearch by remember { mutableStateOf("") }
-    var appPickerRefresh by remember { mutableIntStateOf(0) }
 
-    val cal = Calendar.getInstance()
-    val datePicker = DatePickerDialog(ctx,
-        { _, y, m, d -> targetDate = "%04d-%02d-%02d".format(y, m + 1, d) },
-        cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH))
-
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Text("Study Settings", fontWeight = FontWeight.Black,
-                fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+    Scaffold(
+        containerColor = cs.background,
+        topBar = {
+            SettingsTopBar(
+                title = "Study Settings",
+                subtitle = "Exam target, daily quota & subjects",
+                onBack = onBack
+            )
         }
-        HorizontalDivider()
-
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-
-            Text("Target Exam", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("JEE", "NEET", "UPSC", "Other").forEach { e ->
-                    FilterChip(selected = exam == e, onClick = { exam = e }, label = { Text(e) })
-                }
-            }
-
-            Text("Exam Date", fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(value = if (targetDate.isBlank()) "Not set" else targetDate,
-                    onValueChange = {}, label = { Text("Exam date") },
-                    modifier = Modifier.weight(1f), singleLine = true, readOnly = true)
-                FilledTonalButton(onClick = { datePicker.show() }) { Text("Pick") }
-            }
-
-            Text("Subjects", fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(value = subjectsText, onValueChange = { subjectsText = it },
-                label = { Text("e.g. Physics, Chemistry, Maths") }, modifier = Modifier.fillMaxWidth())
-
-            Text("Daily Study Goal", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("4", "6", "8", "10", "12").forEach { h ->
-                    FilterChip(selected = dailyGoal == h, onClick = { dailyGoal = h },
-                        label = { Text("${h}h") })
-                }
-            }
-
-            Button(onClick = {
-                val subjects = subjectsText.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                vm.saveMeta(exam, targetDate, subjects, dailyGoal.toFloatOrNull() ?: 4f)
-                saved = true
-            }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)
-            ) { Text("Save Settings", fontWeight = FontWeight.Bold) }
-
-            if (saved) Text("Saved", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-
-            HorizontalDivider()
-
-            // Manage Classes
-            Text("Manage Classes", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("Delete coaching classes here", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            val classes = info.studyClasses.toList()
-            if (classes.isEmpty()) {
-                Text("No classes added yet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    classes.forEach { cls ->
-                        var confirmDelete by remember { mutableStateOf(false) }
-                        val days = cls.daysOfWeek.joinToString(" · ") {
-                            listOf("Mon","Tue","Wed","Thu","Fri","Sat","Sun").getOrElse(it - 1) { "?" }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SettingsSectionCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = exam,
+                        onValueChange = { exam = it; saved = false },
+                        label = { Text("Target Exam (e.g. JEE, NEET)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = targetDate,
+                        onValueChange = { targetDate = it; saved = false },
+                        label = { Text("Target Date (YYYY-MM-DD)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            TextButton(onClick = {
+                                val cal = Calendar.getInstance()
+                                DatePickerDialog(
+                                    ctx,
+                                    { _, y, m, d ->
+                                        targetDate = "%04d-%02d-%02d".format(y, m + 1, d)
+                                        saved = false
+                                    },
+                                    cal.get(Calendar.YEAR),
+                                    cal.get(Calendar.MONTH),
+                                    cal.get(Calendar.DAY_OF_MONTH)
+                                ).show()
+                            }) { Text("Pick") }
                         }
-                        DarkCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(cls.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                        Text("${cls.subject} · ${cls.durationHours}h · ${cls.startTime}",
-                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(days, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    IconButton(onClick = { confirmDelete = true }, Modifier.size(28.dp)) {
-                                        Icon(Icons.Default.Delete, null,
-                                            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                if (confirmDelete) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
-                                        Button(
-                                            onClick = { vm.removeClass(cls.id) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                                        ) { Text("Delete") }
-                                    }
-                                }
-                            }
-                        }
+                    )
+                    OutlinedTextField(
+                        value = dailyGoal,
+                        onValueChange = { dailyGoal = it; saved = false },
+                        label = { Text("Daily Study Goal (Hours)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = subjectsText,
+                        onValueChange = { subjectsText = it; saved = false },
+                        label = { Text("Subjects (comma-separated)") },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val subjects = subjectsText.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                            vm.saveMeta(
+                                exam = exam.trim(),
+                                targetDate = targetDate.trim(),
+                                subjects = subjects,
+                                dailyGoal = dailyGoal.toFloatOrNull() ?: 4f
+                            )
+                            saved = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save Settings", fontWeight = FontWeight.SemiBold)
                     }
-                }
-            }
-
-            HorizontalDivider()
-            Text("📱 Study App Tracking", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("Screen time from these apps is automatically logged as study hours",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            val trackedApps = info.studyApps.toList()
-            if (trackedApps.isEmpty()) {
-                Text("No apps added yet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    trackedApps.forEach { pkg ->
-                        val name = runCatching {
-                            ctx.packageManager.getApplicationLabel(
-                                ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-                        }.getOrDefault(pkg)
-                        Row(Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                            Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text(name, fontSize = 13.sp)
-                            IconButton(onClick = {
-                                info.studyApps = info.studyApps.toMutableSet().apply { remove(pkg) }
-                                vm.userRepository.saveUserInfo()
-                                vm.refresh()
-                                appPickerRefresh++
-                            }, Modifier.size(24.dp)) {
-                                Icon(Icons.Default.Delete, null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
-            FilledTonalButton(onClick = { showAppPicker = !showAppPicker },
-                modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (showAppPicker) "Close App Picker" else "Add Study App")
-            }
-
-            if (showAppPicker) {
-                val installedApps = remember(appPickerRefresh) {
-                    ctx.packageManager.getInstalledApplications(0)
-                        .filter { it.packageName != ctx.packageName }
-                        .map { it.packageName to ctx.packageManager.getApplicationLabel(it).toString() }
-                        .sortedBy { it.second }
-                }
-                OutlinedTextField(appSearch, { appSearch = it },
-                    label = { Text("Search app") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                val filtered = installedApps.filter {
-                    it.second.contains(appSearch, true) || it.first.contains(appSearch, true)
-                }.take(12)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    filtered.forEach { (pkg, name) ->
-                        val added = pkg in info.studyApps
-                        Row(Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (added) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.background)
-                            .clickable {
-                                if (!added) {
-                                    info.studyApps = info.studyApps.toMutableSet().apply { add(pkg) }
-                                    vm.userRepository.saveUserInfo()
-                                    vm.refresh()
-                                    appPickerRefresh++
-                                }
-                            }
-                            .padding(12.dp),
-                            Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text(name, fontSize = 13.sp)
-                            if (added) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        }
+                    if (saved) {
+                        Text("Settings saved", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
                     }
                 }
             }
@@ -1049,39 +968,26 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
     }
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
 @Composable
-private fun MiniStatCard(emoji: String, value: String, label: String, modifier: Modifier) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+private fun MiniStatCard(tag: String, value: String, label: String, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
     ) {
-        Column(Modifier.padding(12.dp).fillMaxWidth(),
+        Column(
+            modifier = Modifier
+                .padding(12.dp)
+                .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(emoji, fontSize = 20.sp)
-            Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f))
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(tag, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = cs.primary)
+            Text(value, fontSize = 18.sp, fontWeight = FontWeight.Black, color = cs.onSurface)
+            Text(label, fontSize = 10.sp, color = cs.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-private fun DarkCard(
-    modifier: Modifier = Modifier,
-    accentColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, accentColor, RoundedCornerShape(14.dp))
-    ) {
-        Column(Modifier.padding(14.dp), content = content)
     }
 }
 

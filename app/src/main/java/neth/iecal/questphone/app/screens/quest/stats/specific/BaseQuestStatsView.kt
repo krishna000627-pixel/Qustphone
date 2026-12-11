@@ -254,7 +254,6 @@ class BaseQuestStatsViewVM @Inject constructor(
     }
 }
 
-// Updated Composable
 @OptIn(ExperimentalTime::class)
 @Composable
 fun BaseQuestStatsView(
@@ -262,9 +261,9 @@ fun BaseQuestStatsView(
     navController: NavHostController,
     viewModel: BaseQuestStatsViewVM = hiltViewModel()
 ) {
+    val cs = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
 
-    // Collect states
     val isLoading by viewModel.isLoading.collectAsState()
     val baseData by viewModel.baseData.collectAsState()
     val successfulDates by viewModel.successfulDates.collectAsState()
@@ -284,29 +283,44 @@ fun BaseQuestStatsView(
         viewModel.loadQuestStats(id)
     }
 
-    if (isLoading) {
-        // Show loading state
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator()
+    Scaffold(
+        containerColor = cs.background,
+        topBar = {
+            SettingsTopBar(
+                title = baseData.title.ifBlank { "Quest Analytics" },
+                subtitle = if (baseData.is_destroyed) "Destroyed" else baseData.integration_id.name,
+                onBack = { navController.popBackStack() },
+                actions = {
+                    if (currentStreak > 0) {
+                        SettingsBadge(text = "${currentStreak}d streak", color = cs.primary)
+                    }
+                }
+            )
         }
-        return
-    }
+    ) { padding ->
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = cs.primary)
+            }
+            return@Scaffold
+        }
 
-    Scaffold() { padding ->
         Column(
             modifier = Modifier
+                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header with quest name and quick stats
             QuestHeader(baseData, currentStreak)
 
-            // Progress overview cards
+            SettingsSectionHeader("Performance")
             ProgressStatsSection(
                 successRate = successRate,
                 longestStreak = longestStreak,
@@ -316,49 +330,46 @@ fun BaseQuestStatsView(
                 totalPerformable = totalPerformableQuests
             )
 
-            // Calendar preview showing last month's completions
+            SettingsSectionHeader("Completion History")
             CalendarSection(
                 questStats = successfulDates.toSet(),
                 onShowFullCalendar = { viewModel.showCalendarDialog() }
             )
 
-            // Quest Details
+            SettingsSectionHeader("Quest Configuration")
             QuestDetailsCard(
-                baseData,
-                { viewModel.showQuestEditorDialog() },
-                { viewModel.showQuestDeleterDialog() }
+                baseData = baseData,
+                onQuestEditorClicked = { viewModel.showQuestEditorDialog() },
+                onQuestDeleterClicked = { viewModel.showQuestDeleterDialog() }
             )
 
-            if (isQuestEditorInfoDialogVisible) {
-                UseItemDialog(
-                    InventoryItem.QUEST_EDITOR,
-                    viewModel.doesUserHaveItem(InventoryItem.QUEST_EDITOR),
-                    {
-                        viewModel.hideQuestEditorDialog()
-                    }
-                ) {
-                    viewModel.deductFromInventory(InventoryItem.QUEST_EDITOR)
-                    navController.navigate(baseData.integration_id.name + "/${baseData.id}")
-                }
-            }
+            Spacer(Modifier.height(24.dp))
+        }
 
-            if (isQuestDeleterInfoDialogVisible) {
-                UseItemDialog(
-                    InventoryItem.QUEST_DELETER,
-                    viewModel.doesUserHaveItem(InventoryItem.QUEST_DELETER),
-                    {
-                        viewModel.hideQuestDeleterDialog()
-                    }
-                ) {
-                    viewModel.deductFromInventory(InventoryItem.QUEST_DELETER)
-                    viewModel.deleteQuest {
-                        navController.popBackStack()
-                    }
+        if (isQuestEditorInfoDialogVisible) {
+            UseItemDialog(
+                item = InventoryItem.QUEST_EDITOR,
+                doesUserOwnEditor = viewModel.doesUserHaveItem(InventoryItem.QUEST_EDITOR),
+                onDismiss = { viewModel.hideQuestEditorDialog() }
+            ) {
+                viewModel.deductFromInventory(InventoryItem.QUEST_EDITOR)
+                navController.navigate(baseData.integration_id.name + "/${baseData.id}")
+            }
+        }
+
+        if (isQuestDeleterInfoDialogVisible) {
+            UseItemDialog(
+                item = InventoryItem.QUEST_DELETER,
+                doesUserOwnEditor = viewModel.doesUserHaveItem(InventoryItem.QUEST_DELETER),
+                onDismiss = { viewModel.hideQuestDeleterDialog() }
+            ) {
+                viewModel.deductFromInventory(InventoryItem.QUEST_DELETER)
+                viewModel.deleteQuest {
+                    navController.popBackStack()
                 }
             }
         }
 
-        // Calendar Dialog
         if (showCalendarDialog) {
             CalendarDialog(
                 successfulDates = successfulDates.toSet(),
@@ -368,56 +379,39 @@ fun BaseQuestStatsView(
         }
     }
 }
+
 @Composable
 fun QuestHeader(baseData: CommonQuestInfo, currentStreak: Int) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = baseData.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-
+    val cs = MaterialTheme.colorScheme
+    SettingsSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left side - Time window
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.DateRange,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "${formatHour(baseData.time_range[0])} - ${formatHour(baseData.time_range[1])}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-
-                // Right side - Current streak with fire icon
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(R.drawable.baseline_local_fire_department_24
-                        ),
-                        contentDescription = "Current Streak",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (currentStreak > 0) "$currentStreak days" else "No active streak",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (currentStreak > 0) FontWeight.Bold else FontWeight.Normal,
-                    )
-                }
+                Text(
+                    text = baseData.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                SettingsBadge(
+                    text = if (baseData.is_destroyed) "Destroyed" else "+${baseData.reward} GC",
+                    color = if (baseData.is_destroyed) cs.error else cs.primary
+                )
+            }
+            if (baseData.instructions.isNotBlank()) {
+                Text(
+                    text = baseData.instructions,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsBadge(text = "Streak: ${currentStreak}d", color = cs.primary)
+                SettingsBadge(text = baseData.integration_id.name, color = cs.secondary)
             }
         }
     }
@@ -426,239 +420,185 @@ fun QuestHeader(baseData: CommonQuestInfo, currentStreak: Int) {
 @Composable
 fun ProgressStatsSection(
     successRate: Float,
-    totalSuccessful: Int,
-    totalPerformable: Int,
     longestStreak: Int,
     weeklyAverage: Double,
-    totalCoins: Int
+    totalCoins: Int,
+    totalSuccessful: Int,
+    totalPerformable: Int
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "Progress Overview",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+    val cs = MaterialTheme.colorScheme
+    val rateColor = when {
+        successRate >= 80f -> Color(0xFF4CAF50)
+        successRate >= 50f -> cs.primary
+        else -> cs.error
+    }
 
-            // Circular progress indicator for success rate
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val animatedSuccessRate by animateFloatAsState(
-                    targetValue = successRate / 100f,
-                    label = ""
-                )
-
-                CircularProgressIndicator(
-                    progress = { animatedSuccessRate },
-                    modifier = Modifier.size(200.dp),
-                    strokeWidth = 12.dp,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    color = when {
-                        successRate >= 80f -> Color(0xFF4CAF50) // Green
-                        successRate >= 60f -> Color(0xFF8BC34A) // Light Green
-                        successRate >= 40f -> Color(0xFFFFC107) // Amber
-                        successRate >= 20f -> Color(0xFFFF9800) // Orange
-                        else -> Color(0xFFF44336) // Red
-                    }
-                )
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SettingsSectionCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "${successRate.toInt()}%",
-                        style = MaterialTheme.typography.displaySmall,
+                        text = "Completion Rate",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = "${successRate.toInt()}% ($totalSuccessful/$totalPerformable)",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Success Rate",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = rateColor
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Key stats in a grid
-            val items = listOf(
-                Triple(
-                    "Longest Streak",
-                    "$longestStreak days",
-                    R.drawable.baseline_local_fire_department_24
-                ),
-                Triple(
-                    "Weekly Average",
-                    "${String.format("%.1f", weeklyAverage)}",
-                    R.drawable.baseline_view_week_24
-                ),
-                Triple("Total Earned", "$totalCoins coins", R.drawable.baseline_circle_24),
-                Triple(
-                    "Days Active",
-                    "${totalSuccessful}/${totalPerformable}",
-                    R.drawable.baseline_calendar_month_24
+                LinearProgressIndicator(
+                    progress = { (successRate / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = rateColor,
+                    trackColor = cs.surfaceContainerHighest
                 )
-            )
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-            ) {
-                items.chunked(2).forEach { rowItems ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        rowItems.forEach { (title, value, icon) ->
-                            StatCard(title, value, icon, Modifier.weight(1f))
-                        }
-
-                        // Fill empty space if odd number of items
-                        if (rowItems.size < 2) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatCard(
+                title = "Longest Streak",
+                value = "${longestStreak}d",
+                icon = R.drawable.streak,
+                modifier = Modifier.weight(1f)
+            )
+            StatCard(
+                title = "Weekly Avg",
+                value = String.format("%.1f", weeklyAverage),
+                icon = R.drawable.baseline_extension_24,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatCard(
+                title = "Total Completed",
+                value = "$totalSuccessful",
+                icon = R.drawable.baseline_extension_24,
+                modifier = Modifier.weight(1f)
+            )
+            StatCard(
+                title = "Coins Earned",
+                value = "$totalCoins GC",
+                icon = R.drawable.coin_icon,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
 
 @Composable
 fun StatCard(title: String, value: String, icon: Int, modifier: Modifier = Modifier) {
-    Card(
+    val cs = MaterialTheme.colorScheme
+    Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .size(40.dp)
-                    .padding(bottom = 4.dp)
+            Text(
+                text = title.uppercase(),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = cs.onSurfaceVariant
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+                color = cs.onSurface
             )
         }
     }
 }
-@ExperimentalTime
+
 @Composable
 fun CalendarSection(
-    questStats: Set<kotlinx.datetime.LocalDate>,
+    questStats: Set<LocalDate>,
     onShowFullCalendar: () -> Unit
 ) {
-    val today = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val cs = MaterialTheme.colorScheme
+    val today = LocalDate.now()
+    val startOfWeek = today.minusDays(20)
+    val days = (0..20).map { startOfWeek.plusDays(it.toLong()) }
 
-    val pastWeekDates = (0..6).map { offset ->
-        today.minus(offset, DateTimeUnit.DAY)
-    }.reversed()
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+    SettingsSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Recent Activity",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "Last 21 Days",
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = cs.onSurface
                 )
-
-                TextButton(onClick = onShowFullCalendar) {
-                    Text(
-                        "View Full Calendar",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                TextButton(
+                    onClick = onShowFullCalendar,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text("Full Calendar", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
-            // Last 7 days calendar preview
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                pastWeekDates.forEach { date ->
-                    val isCompleted = date in questStats
-                    val dayInitial = date.dayOfWeek.name.first().toString() // First letter: M, T, W, etc.
-                    val isToday = date == today
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                days.chunked(7).forEach { week ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // Day of week (1st letter)
-                        Text(
-                            text = dayInitial,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        // Date circle
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        isCompleted -> MaterialTheme.colorScheme.primary
-                                        isToday -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                        else -> Color.Transparent
-                                    }
+                        week.forEach { day ->
+                            val done = questStats.contains(day)
+                            val isToday = day == today
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
+                                            done -> cs.primary
+                                            isToday -> cs.surfaceContainerHighest
+                                            else -> cs.surfaceContainerHigh.copy(alpha = 0.5f)
+                                        }
+                                    )
+                                    .border(
+                                        width = if (isToday) 1.5.dp else 0.dp,
+                                        color = if (isToday) cs.primary else Color.Transparent,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${day.dayOfMonth}",
+                                    fontSize = 11.sp,
+                                    fontWeight = if (done || isToday) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (done) cs.onPrimary else cs.onSurfaceVariant
                                 )
-                                .border(
-                                    width = if (isToday) 2.dp else 1.dp,
-                                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = when {
-                                    isCompleted -> MaterialTheme.colorScheme.onPrimary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
+                            }
                         }
                     }
                 }
@@ -667,124 +607,72 @@ fun CalendarSection(
     }
 }
 
-
 @Composable
-fun QuestDetailsCard(baseData: CommonQuestInfo, onQuestEditorClicked: () -> Unit, onQuestDeleterClicked: ()-> Unit) {
+fun QuestDetailsCard(
+    baseData: CommonQuestInfo,
+    onQuestEditorClicked: () -> Unit,
+    onQuestDeleterClicked: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
 
-            if(!baseData.is_destroyed){
+    SettingsSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!baseData.is_destroyed) {
                 QuestInfoRow(label = "Expires", value = baseData.auto_destruct)
-            }else{
-                QuestInfoRow(label = "Current Status", value = "Destroyed")
+            } else {
+                QuestInfoRow(label = "Status", value = "Destroyed")
             }
-            QuestInfoRow(label = "Days Active", value = baseData.selected_days.toString())
             QuestInfoRow(
-                label = "Time Range",
+                label = "Active Days",
+                value = baseData.selected_days.joinToString(", ") { it.name.take(3) }
+            )
+            QuestInfoRow(
+                label = "Time Window",
                 value = "${formatHour(baseData.time_range[0])} - ${formatHour(baseData.time_range[1])}"
             )
             QuestInfoRow(label = "Created", value = baseData.created_on)
+            QuestInfoRow(label = "Type", value = baseData.integration_id.name)
+            QuestInfoRow(label = "Reward", value = "${baseData.reward} GC", highlight = true)
 
-            QuestInfoRow(label = "Integration", value = baseData.integration_id.name)
-            QuestInfoRow(
-                label = "Reward",
-                value = "${baseData.reward} coins",
-                highlight = true
-            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
-            Spacer(Modifier.size(12.dp))
-
-            if(!baseData.is_destroyed) {
-                OutlinedButton(onClick = {
-                    onQuestEditorClicked()
-
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Image(
-                            painter = painterResource(nethical.questphone.data.R.drawable.quest_editor),
-                            contentDescription = "quest_editor",
-                            modifier = Modifier
-                                .size(25.dp)
-                                .clickable {
-                                }
-                        )
-                        Spacer(Modifier.size(4.dp))
-                        Text(
-                            text = "Edit Quest",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-                Spacer(Modifier.size(4.dp))
-
-                OutlinedButton(onClick = {
-                    onQuestDeleterClicked()
-
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Image(
-                            painter = painterResource(nethical.questphone.data.R.drawable.quest_deletor),
-                            contentDescription = "quest_editor",
-                            modifier = Modifier
-                                .size(25.dp)
-                                .clickable {
-                                }
-                        )
-                        Text(
-                            text = "Delete Quest",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
-            }
-
-
-            Spacer(Modifier.size(4.dp))
-
-            OutlinedButton(onClick = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText(baseData.title, json.encodeToString(baseData))
-                clipboard.setPrimaryClip(clip)
-                Toast.makeText(context, "Copied to Clipboard", Toast.LENGTH_SHORT).show()
-            }, modifier = Modifier.fillMaxWidth()) {
+            if (!baseData.is_destroyed) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.baseline_extension_24),
-                        contentDescription = "export metadata",
-                        modifier = Modifier
-                            .size(25.dp)
-                    )
-                    Text(
-                        text = "Copy Quest Json",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    FilledTonalButton(
+                        onClick = onQuestEditorClicked,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Edit Quest", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onQuestDeleterClicked,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f))
+                    ) {
+                        Text("Delete Quest", color = cs.error, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
 
-
+            OutlinedButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData.newPlainText(baseData.title, json.encodeToString(baseData))
+                    clipboard.setPrimaryClip(clip)
+                    Toast.makeText(context, "Quest JSON copied", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, cs.outlineVariant)
+            ) {
+                Text("Copy Quest JSON", color = cs.onSurface, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
@@ -795,6 +683,7 @@ private fun QuestInfoRow(
     value: String,
     highlight: Boolean = false
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -802,246 +691,195 @@ private fun QuestInfoRow(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Medium
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal
+            fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium,
+            color = if (highlight) cs.primary else cs.onSurface
         )
     }
 }
 
-
 @Composable
 fun CalendarDialog(
-    successfulDates: Set<kotlinx.datetime.LocalDate>,
+    successfulDates: Set<LocalDate>,
     currentYearMonth: MutableState<YearMonth>,
     onDismiss: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val ym = currentYearMonth.value
+    val firstDayOfMonth = ym.atDay(1)
+    val daysInMonth = ym.lengthOfMonth()
+    val startOffset = (firstDayOfMonth.dayOfWeek.value - 1)
+    val today = LocalDate.now()
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            shape = RoundedCornerShape(16.dp)
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header with month navigation
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = {
-                        currentYearMonth.value = currentYearMonth.value.minusMonths(1)
-                    }) {
-                        Text("<", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { currentYearMonth.value = ym.minusMonths(1) }) {
+                        Text("Prev")
                     }
-
                     Text(
-                        text = currentYearMonth.value.month.getDisplayName(TextStyle.FULL, Locale.getDefault()) +
-                                " " + currentYearMonth.value.year,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
+                        text = "${ym.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${ym.year}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface
                     )
-
-                    IconButton(onClick = {
-                        currentYearMonth.value = currentYearMonth.value.plusMonths(1)
-                    }) {
-                        Text(">", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { currentYearMonth.value = ym.plusMonths(1) }) {
+                        Text("Next")
                     }
                 }
 
-                // Weekday headers
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    for (day in DayOfWeek.entries) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->
                         Text(
-                            text = day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(1),
-                            modifier = Modifier.weight(1f),
+                            text = d,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                // Calendar grid
-                val firstOfMonth = currentYearMonth.value.atDay(1)
-                val daysInMonth = currentYearMonth.value.lengthOfMonth()
-                val firstDayOfWeekValue = firstOfMonth.dayOfWeek.value % 7
-                val today = LocalDate.now()
-                val rows = ((firstDayOfWeekValue + daysInMonth + 6) / 7)
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (row in 0 until rows) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            for (col in 0 until 7) {
-                                val dayIndex = row * 7 + col - firstDayOfWeekValue + 1
-
-                                if (dayIndex in 1..daysInMonth) {
-                                    val javaDate = currentYearMonth.value.atDay(dayIndex)
-                                    val date = javaDate.toKotlinLocalDate()
-                                    val isSuccessful = date in successfulDates
-                                    val isToday = javaDate == today
-
+                val totalCells = startOffset + daysInMonth
+                val rows = (totalCells + 6) / 7
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (r in 0 until rows) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (c in 0 until 7) {
+                                val cellIdx = r * 7 + c
+                                val dayNum = cellIdx - startOffset + 1
+                                if (dayNum in 1..daysInMonth) {
+                                    val date = ym.atDay(dayNum)
+                                    val done = successfulDates.contains(date)
+                                    val isToday = date == today
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
                                             .aspectRatio(1f)
-                                            .padding(2.dp)
-                                            .clip(CircleShape)
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(
                                                 when {
-                                                    isSuccessful -> MaterialTheme.colorScheme.primary.copy(
-                                                        alpha = 0.8f
-                                                    )
-
-                                                    isToday -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                                    else -> Color.Transparent
+                                                    done -> cs.primary
+                                                    isToday -> cs.surfaceContainerHighest
+                                                    else -> cs.surfaceContainerLow
                                                 }
                                             )
                                             .border(
-                                                width = if (isToday) 2.dp else 0.dp,
-                                                color = if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                                shape = CircleShape
+                                                width = if (isToday) 1.5.dp else 0.dp,
+                                                color = if (isToday) cs.primary else Color.Transparent,
+                                                shape = RoundedCornerShape(8.dp)
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = dayIndex.toString(),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = when {
-                                                isSuccessful -> MaterialTheme.colorScheme.onPrimary
-                                                else -> MaterialTheme.colorScheme.onSurface
-                                            }
+                                            text = "$dayNum",
+                                            fontSize = 11.sp,
+                                            fontWeight = if (done || isToday) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (done) cs.onPrimary else cs.onSurface
                                         )
                                     }
                                 } else {
-                                    Box(modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f))
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
                     }
                 }
 
-                // Legend
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LegendItem(color = MaterialTheme.colorScheme.primary, text = "Completed")
-                    if (today.monthValue == currentYearMonth.value.monthValue &&
-                        today.year == currentYearMonth.value.year) {
-                        LegendItem(borderColor = MaterialTheme.colorScheme.primary, text = "Today")
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LegendItem(color = cs.primary, text = "Completed")
+                        LegendItem(borderColor = cs.primary, text = "Today")
                     }
-                }
-
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text("Close")
+                    TextButton(onClick = onDismiss) { Text("Close") }
                 }
             }
         }
     }
 }
-
-
 
 @Composable
 fun LegendItem(color: Color? = null, borderColor: Color? = null, text: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    val cs = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
                 .size(12.dp)
-                .clip(CircleShape)
-                .then(
-                    if (color != null)
-                        Modifier.background(color)
-                    else if (borderColor != null)
-                        Modifier.border(1.dp, borderColor, CircleShape)
-                    else
-                        Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(color ?: Color.Transparent)
+                .border(
+                    width = if (borderColor != null) 1.5.dp else 0.dp,
+                    color = borderColor ?: Color.Transparent,
+                    shape = RoundedCornerShape(4.dp)
                 )
         )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text(text = text, fontSize = 11.sp, color = cs.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun UseItemDialog(item: InventoryItem,doesUserOwnEditor:Boolean, onDismiss: ()-> Unit, onUse: ()-> Unit = {}){
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            tonalElevation = 8.dp,
-            modifier = Modifier
-                .padding(24.dp)
-                .wrapContentSize()
-        ) {
-
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+private fun UseItemDialog(
+    item: InventoryItem,
+    doesUserOwnEditor: Boolean,
+    onDismiss: () -> Unit,
+    onUse: () -> Unit = {}
+) {
+    val cs = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(22.dp),
+        title = { Text(item.simpleName, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(
                     painter = painterResource(item.icon),
-                    contentDescription = InventoryItem.QUEST_EDITOR.simpleName,
-                    modifier = Modifier.size(60.dp)
+                    contentDescription = item.simpleName,
+                    modifier = Modifier.size(56.dp)
                 )
-                if (doesUserOwnEditor) {
-                    Text("Do You Want to Spend 1 ${item.simpleName} to perform this action?")
-                } else {
-                    Text("You currently have no ${item.simpleName}. Please buy one from the shop to edit this quest")
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Close")
-                    }
-
-                    if(doesUserOwnEditor){
-                        Button(onClick = {
-                            onUse()
-                            onDismiss()
-                        }) {
-                            Text("Use")
-                        }
-                    }
-                }
-
+                Text(
+                    text = if (doesUserOwnEditor) {
+                        "Spend 1 ${item.simpleName} to perform this action?"
+                    } else {
+                        "You currently have no ${item.simpleName}. Purchase one from the store to continue."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
+        },
+        confirmButton = {
+            if (doesUserOwnEditor) {
+                Button(onClick = { onUse(); onDismiss() }) { Text("Use") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
         }
-    }
+    )
 }
 
 @OptIn(ExperimentalTime::class)
