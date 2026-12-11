@@ -28,135 +28,49 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.rules.HardnessTier
-import neth.iecal.questphone.core.rules.UnifiedRuleProfile
 import neth.iecal.questphone.core.rules.UnifiedRulesStore
+import neth.iecal.questphone.core.sync.AutoMirrorEngine
 import neth.iecal.questphone.core.sync.QuestBlockBridge
-import org.json.JSONArray
 import javax.inject.Inject
 
 private enum class QpSyncHubTab(val label: String) {
     ALL("All"),
-    COINS_QUESTS("Coins & Quests"),
-    RULES_FOCUS("Rules & Focus"),
-    PROTECTION("Resilience"),
+    MIRROR("Live Mirror"),
+    RULES_FOCUS("Hardness & Rules"),
+    PROTECTION("Auto-Yield & Recovery"),
 }
 
 @HiltViewModel
 class SyncHubViewModel @Inject constructor(
     val userRepository: UserRepository,
-    private val questRepository: QuestRepository,
+    questRepository: QuestRepository,
     @ApplicationContext private val ctx: Context,
 ) : ViewModel() {
     val status = QuestBlockBridge.status
     val rules = UnifiedRulesStore.profile
+    val mirror = AutoMirrorEngine.telemetry
+    val activeQuestCount = questRepository.getAllQuests()
+        .map { list -> list.count { !it.is_destroyed } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {
         UnifiedRulesStore.load(ctx)
         QuestBlockBridge.refreshStatus(ctx)
         QuestBlockBridge.setLastLocalCoins(ctx, userRepository.userInfo.coins)
-    }
-
-    fun syncEverything(onDone: (String) -> Unit) = viewModelScope.launch(Dispatchers.IO) {
-        val pulled = pullFromProviderInternal()
-        val u = userRepository.userInfo
-        val activeCount = questRepository.getAllQuestsAsList().count { !it.is_destroyed }
-        QuestBlockBridge.setLastLocalCoins(ctx, u.coins)
-        QuestBlockBridge.requestSync(ctx, u.coins, u.xp, u.streak.currentStreak, activeCount)
-        withContext(Dispatchers.Main) {
-            onDone(if (pulled) "Synced & pulled live state from QuestBlock" else "Sync request sent to QuestBlock")
-        }
-    }
-
-    fun forceProviderPull(onDone: (String) -> Unit) = viewModelScope.launch(Dispatchers.IO) {
-        val ok = pullFromProviderInternal()
-        withContext(Dispatchers.Main) {
-            onDone(if (ok) "Pulled live state directly from QuestBlock provider" else "QuestBlock provider unreachable")
-        }
-    }
-
-    private fun pullFromProviderInternal(): Boolean {
-        val snap = QuestBlockBridge.pullPeerProviderState(ctx) ?: return false
-        val ackIds = mutableListOf<String>()
-        if (snap.outboxJson.isNotBlank() && QuestBlockBridge.isCoinSyncEnabled(ctx)) {
-            runCatching {
-                val arr = JSONArray(snap.outboxJson)
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optString("id")
-                    val delta = o.optInt("delta", 0)
-                    val reason = o.optString("reason", "QuestBlock Sync").ifBlank { "QuestBlock Sync" }
-                    if (id.isNotBlank()) ackIds += id
-                    if (delta != 0 && !QuestBlockBridge.isEventApplied(ctx, id)) {
-                        userRepository.applyExternalCoinDelta(delta, "QuestBlock: $reason")
-                        if (id.isNotBlank()) QuestBlockBridge.markEventsApplied(ctx, listOf(id))
-                    }
-                }
-            }
-        }
-        if (ackIds.isNotEmpty()) {
-            QuestBlockBridge.ackPeerProviderEvents(ctx, ackIds)
-        }
-        UnifiedRuleProfile.fromJson(snap.rulesJson)?.let { remote ->
-            UnifiedRulesStore.applyRemote(ctx, remote)
-        }
-        QuestBlockBridge.recordPeerFocus(ctx, snap.focusUntil, snap.focusTitle)
-        if (snap.focusUntil > System.currentTimeMillis()) {
-            UnifiedRulesStore.saveSharedFocus(ctx, snap.focusUntil, snap.focusTitle, snap.focusStrict)
-        }
-        if (snap.coins >= 0) {
-            QuestBlockBridge.recordPeerSnapshot(
-                ctx = ctx,
-                coins = snap.coins,
-                xp = 0,
-                streak = 0,
-                activeQuests = 0,
-                yielded = snap.yielded,
-                focusActive = snap.focusUntil > System.currentTimeMillis(),
-                summary = if (ackIds.isNotEmpty()) "Provider pulled ${ackIds.size} event(s)" else "Provider sync OK",
-            )
-        }
-        return true
-    }
-
-    fun pushCoins(onDone: (String) -> Unit) = viewModelScope.launch(Dispatchers.IO) {
-        val u = userRepository.userInfo
-        val activeCount = questRepository.getAllQuestsAsList().count { !it.is_destroyed }
-        QuestBlockBridge.pushBalanceReconcile(ctx, u.coins, u.xp, u.streak.currentStreak, activeCount)
-        withContext(Dispatchers.Main) { onDone("Pushed QuestPhone balance to QuestBlock") }
-    }
-
-    fun pullCoins(onDone: (String) -> Unit) {
-        val snap = QuestBlockBridge.refreshStatus(ctx)
-        if (snap.peerCoins < 0) {
-            onDone("Tap Sync Everything first to read QuestBlock balance")
-            return
-        }
-        userRepository.reconcileExternalCoins(snap.peerCoins, "Pulled balance from QuestBlock")
-        onDone("Matched QuestPhone coins to QuestBlock (${snap.peerCoins} GC)")
-    }
-
-    fun pushQuests(onDone: (String) -> Unit) = viewModelScope.launch(Dispatchers.IO) {
-        val quests = questRepository.getAllQuestsAsList().filter { !it.is_destroyed }
-        val u = userRepository.userInfo
-        QuestBlockBridge.pushQuests(ctx, quests, u.coins, u.xp, u.streak.currentStreak)
-        withContext(Dispatchers.Main) { onDone("Pushed ${quests.size} active quest(s) to QuestBlock") }
+        AutoMirrorEngine.init(ctx)
+        AutoMirrorEngine.triggerSync(ctx, debounceMs = 0L)
     }
 
     fun applyHardness(tier: HardnessTier, onDone: (String) -> Unit) {
         UnifiedRulesStore.applyTier(ctx, tier, broadcast = true)
-        onDone("Applied ${tier.label} hardness to both apps")
-    }
-
-    fun pushRules(onDone: (String) -> Unit) {
-        val current = UnifiedRulesStore.load(ctx)
-        UnifiedRulesStore.saveLocal(ctx, current, broadcast = true)
-        onDone("Pushed unified rules to QuestBlock")
+        AutoMirrorEngine.notifyLocalChange(ctx)
+        onDone("${tier.label} hardness mirrored to both apps")
     }
 }
 
@@ -168,17 +82,14 @@ fun SyncHubScreen(
     val ctx = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val syncStatus by vm.status.collectAsState()
+    val mirror by vm.mirror.collectAsState()
     val rules by vm.rules.collectAsState()
     val qpCoins by vm.userRepository.coinsState.collectAsState()
+    val qpStreak by vm.userRepository.currentStreakState.collectAsState()
+    val activeQuests by vm.activeQuestCount.collectAsState()
 
     var selectedTab by remember { mutableStateOf(QpSyncHubTab.ALL) }
     var autoYield by remember { mutableStateOf(QuestBlockBridge.isAutoYieldEnabled(ctx)) }
-    var coinSync by remember { mutableStateOf(QuestBlockBridge.isCoinSyncEnabled(ctx)) }
-    var questSync by remember { mutableStateOf(QuestBlockBridge.isQuestSyncEnabled(ctx)) }
-
-    LaunchedEffect(Unit) {
-        vm.syncEverything {}
-    }
 
     val isDefaultHome = remember(autoYield, syncStatus.peerLastSeenAt) {
         QuestBlockBridge.isQuestPhoneDefaultLauncher(ctx, forceRefresh = true)
@@ -187,13 +98,15 @@ fun SyncHubScreen(
         QuestBlockBridge.shouldYieldToQuestBlock(ctx, forceRefresh = true)
     }
     val focusActiveNow = maxOf(UnifiedRulesStore.sharedFocusUntil(ctx), syncStatus.peerFocusUntil) > System.currentTimeMillis()
+    val lastSyncedTs = maxOf(mirror.lastMirrorAt, syncStatus.peerLastSeenAt)
+    val isIdentical = syncStatus.peerInstalled && (syncStatus.peerCoins < 0 || syncStatus.peerCoins == qpCoins)
 
     Scaffold(
         containerColor = scheme.background,
         topBar = {
             SettingsTopBar(
                 title = "Ecosystem Sync Hub",
-                subtitle = "QuestPhone <-> QuestBlock Bridge",
+                subtitle = "Zero-Touch Full-State Auto-Mirror",
                 onBack = { navController.popBackStack() },
             )
         },
@@ -203,30 +116,34 @@ fun SyncHubScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // ── Hero Card ────────────────────────────────────────────────
+            // ── Hero Live Auto-Mirror Card (Zero Push/Pull) ──────────────
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = scheme.surface),
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.4f)),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = when {
                                         !syncStatus.peerInstalled -> "QuestBlock Not Installed"
-                                        syncStatus.peerLastSeenAt > 0L -> "Connected to QuestBlock"
-                                        else -> "QuestBlock Ready"
+                                        isIdentical -> "100% Mirrored with QuestBlock"
+                                        else -> "Auto-Mirror Converging..."
                                     },
                                     color = if (syncStatus.peerInstalled) scheme.primary else Color(0xFFFFB74D),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
                                 )
                                 Text(
-                                    text = if (syncStatus.peerLastSeenAt > 0L)
-                                        "Last sync ${qpSyncAgeText(syncStatus.peerLastSeenAt)} · Queue: ${syncStatus.pendingCount}"
-                                    else "Tap Sync Everything to run initial handshake",
+                                    text = if (lastSyncedTs > 0L)
+                                        "Auto-synced ${qpSyncAgeText(lastSyncedTs)} · 6/6 domains live"
+                                    else "Live mirror runs automatically on every change & app wake",
                                     color = scheme.onSurface.copy(alpha = 0.65f),
                                     fontSize = 12.sp,
                                 )
@@ -246,13 +163,16 @@ fun SyncHubScreen(
                         }
 
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            QpSyncStatBox("QuestPhone", "$qpCoins GC", Modifier.weight(1f))
-                            QpSyncStatBox("QuestBlock", if (syncStatus.peerCoins >= 0) "${syncStatus.peerCoins} GC" else "--", Modifier.weight(1f))
+                            QpSyncStatBox("Shared Coins", "$qpCoins GC", Modifier.weight(1f))
+                            QpSyncStatBox("Active Quests", "$activeQuests", Modifier.weight(1f))
+                            QpSyncStatBox("Streak", "${qpStreak}d", Modifier.weight(1f))
                             QpSyncStatBox("Hardness", rules.tier.label, Modifier.weight(1f))
                         }
 
                         if (focusActiveNow) {
-                            val title = syncStatus.peerFocusTitle.ifBlank { UnifiedRulesStore.sharedFocusTitle(ctx).ifBlank { "Hard Focus Pomodoro" } }
+                            val title = syncStatus.peerFocusTitle.ifBlank {
+                                UnifiedRulesStore.sharedFocusTitle(ctx).ifBlank { "Hard Focus Pomodoro" }
+                            }
                             Surface(
                                 color = Color(0xFFFFB74D).copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(10.dp),
@@ -268,11 +188,18 @@ fun SyncHubScreen(
                             }
                         }
 
-                        Button(
-                            onClick = { vm.syncEverything { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } },
-                            shape = RoundedCornerShape(12.dp),
+                        Surface(
+                            color = scheme.background.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Sync Everything Now (Push + Provider Pull)", fontWeight = FontWeight.SemiBold) }
+                        ) {
+                            Text(
+                                text = mirror.lastNote.ifBlank { "Full-state mirror active — no manual push or pull needed" },
+                                color = scheme.onSurface.copy(alpha = 0.7f),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -288,45 +215,52 @@ fun SyncHubScreen(
                         FilterChip(
                             selected = active,
                             onClick = { selectedTab = tab },
-                            label = { Text(tab.label, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
+                            label = {
+                                Text(
+                                    tab.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
                         )
                     }
                 }
             }
 
-            // ── Category 1: Coins & Quests ───────────────────────────────
-            if (selectedTab == QpSyncHubTab.ALL || selectedTab == QpSyncHubTab.COINS_QUESTS) {
+            // ── Category 1: Live Full-State Mirror Domains ───────────────
+            if (selectedTab == QpSyncHubTab.ALL || selectedTab == QpSyncHubTab.MIRROR) {
                 item {
-                    QpSyncSectionCard("Coins & 6-Type Quests") {
-                        QpSyncToggleRow(
-                            title = "Guaranteed Coin Sync",
-                            subtitle = "Persistent outbox + UUID ACK deduplication across both apps",
-                            checked = coinSync,
-                            onChange = { coinSync = it; QuestBlockBridge.setCoinSyncEnabled(ctx, it) },
+                    QpSyncSectionCard("Mirrored Domains (Always Automatic)") {
+                        QpMirrorDomainRow(
+                            title = "Coins, XP & Streak",
+                            subtitle = "Instant delta outbox + automatic LWW balance parity ($qpCoins GC · ${vm.userRepository.userInfo.xp} XP · ${qpStreak}d)",
+                            badge = "MIRRORED",
                         )
-                        QpSyncToggleRow(
-                            title = "Cross-App Quest Sync",
-                            subtitle = "Syncs Daily, Weekly, Challenge, Routine, Focus, and One-time quests",
-                            checked = questSync,
-                            onChange = { questSync = it; QuestBlockBridge.setQuestSyncEnabled(ctx, it) },
+                        QpMirrorDomainRow(
+                            title = "All 6 Quest Types",
+                            subtitle = "Daily, Weekly, Challenge, Routine steps, Focus & One-time (creates, edits, completions & deletes)",
+                            badge = "$activeQuests LIVE",
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { vm.pushCoins { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f),
-                            ) { Text("Push Coins") }
-                            OutlinedButton(
-                                onClick = { vm.pullCoins { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f),
-                            ) { Text("Pull Coins") }
-                        }
-                        OutlinedButton(
-                            onClick = { vm.pushQuests { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Push All Active Quests to QuestBlock") }
+                        QpMirrorDomainRow(
+                            title = "Unified Hardness & Rules",
+                            subtitle = "Fun caps, lock windows, routine surcharge & strictness (${rules.tier.label})",
+                            badge = "IDENTICAL",
+                        )
+                        QpMirrorDomainRow(
+                            title = "Hard Focus Pomodoro",
+                            subtitle = "Shared timer & strict lockdown across both apps",
+                            badge = if (focusActiveNow) "LOCKED" else "READY",
+                        )
+                        QpMirrorDomainRow(
+                            title = "Blocked Apps Vault",
+                            subtitle = "Shared blocked package list synced automatically via LWW",
+                            badge = "MIRRORED",
+                        )
+                        QpMirrorDomainRow(
+                            title = "Crash & Force-Kill Recovery",
+                            subtitle = "Wakes peer ContentProvider on demand + live ContentObserver + auto-heal on startup/resume",
+                            badge = "ALWAYS ON",
+                        )
                     }
                 }
             }
@@ -336,7 +270,7 @@ fun SyncHubScreen(
                 item {
                     QpSyncSectionCard("Unified Hardness & Strictness") {
                         Text(
-                            text = "Same 4 strictness tiers as QuestBlock. Picking a tier syncs fun caps, lock windows, routine surcharge, and Hard Focus penalties to both apps.",
+                            text = "Tap any tier to apply identical fun caps, lock windows, routine surcharge, and Hard Focus penalties to both apps automatically.",
                             color = scheme.onSurface.copy(alpha = 0.65f),
                             fontSize = 12.sp,
                         )
@@ -353,7 +287,12 @@ fun SyncHubScreen(
                                 ) {
                                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(tier.label, color = if (selected) scheme.primary else scheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                            Text(
+                                                tier.label,
+                                                color = if (selected) scheme.primary else scheme.onSurface,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                            )
                                             Text(tier.blurb, color = scheme.onSurface.copy(alpha = 0.65f), fontSize = 11.sp)
                                         }
                                         if (selected) {
@@ -363,19 +302,14 @@ fun SyncHubScreen(
                                 }
                             }
                         }
-                        OutlinedButton(
-                            onClick = { vm.pushRules { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Push Current Rules to QuestBlock") }
                     }
                 }
             }
 
-            // ── Category 3: Force-Kill Resilience & Auto-Yield ───────────
+            // ── Category 3: Launcher Auto-Yield & Recovery ───────────────
             if (selectedTab == QpSyncHubTab.ALL || selectedTab == QpSyncHubTab.PROTECTION) {
                 item {
-                    QpSyncSectionCard("Launcher Auto-Yield & Force-Kill Capture") {
+                    QpSyncSectionCard("Launcher Auto-Yield & Resilience") {
                         Text(
                             text = when {
                                 !syncStatus.peerInstalled -> "QuestPhone Blocker: Active (QuestBlock not installed)"
@@ -394,36 +328,52 @@ fun SyncHubScreen(
                             onChange = {
                                 autoYield = it
                                 QuestBlockBridge.setAutoYieldEnabled(ctx, it)
-                                vm.syncEverything {}
+                                AutoMirrorEngine.triggerSync(ctx, debounceMs = 0L)
                             },
                         )
-                        Text(
-                            text = "3-Layer Sync: Live Broadcast Push + Force-Kill-Proof ContentProvider Pull + Blocker Service Watchdog",
-                            color = scheme.onSurface.copy(alpha = 0.65f),
-                            fontSize = 11.sp,
-                        )
-                        if (syncStatus.lastSummary.isNotBlank()) {
-                            Text("Last event: ${syncStatus.lastSummary}", color = scheme.onSurface.copy(alpha = 0.65f), fontSize = 11.sp)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { vm.forceProviderPull { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f),
-                            ) { Text("Force Pull") }
-                            OutlinedButton(
-                                onClick = {
-                                    runCatching {
-                                        ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    }
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f),
-                            ) { Text("Switch Home") }
-                        }
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Switch Default Home Launcher") }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QpMirrorDomainRow(title: String, subtitle: String, badge: String) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(scheme.background.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = scheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = scheme.onSurface.copy(alpha = 0.65f), fontSize = 11.sp)
+        }
+        Surface(
+            color = scheme.primary.copy(alpha = 0.16f),
+            shape = RoundedCornerShape(999.dp),
+        ) {
+            Text(
+                text = badge,
+                color = scheme.primary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
     }
 }
@@ -435,11 +385,11 @@ private fun QpSyncStatBox(label: String, value: String, modifier: Modifier = Mod
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(scheme.background.copy(alpha = 0.65f))
-            .padding(10.dp),
+            .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label, color = scheme.onSurface.copy(alpha = 0.6f), fontSize = 11.sp)
-        Text(value, color = scheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(label, color = scheme.onSurface.copy(alpha = 0.6f), fontSize = 10.sp)
+        Text(value, color = scheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 

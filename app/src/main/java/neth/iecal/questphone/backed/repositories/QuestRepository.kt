@@ -24,6 +24,7 @@ class QuestRepository @Inject constructor(
         if (quest.reward > 15) quest.reward = 15
         questDao.upsertQuest(quest)
         neth.iecal.questphone.backed.sync.SyncTrigger.push()
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.onLocalQuestMutated(quest.title, deleted = quest.is_destroyed)
     }
 
     suspend fun upsertAll(quests: List<CommonQuestInfo>) {
@@ -60,14 +61,17 @@ class QuestRepository @Inject constructor(
 
     suspend fun updateQuest(quest: CommonQuestInfo) {
         questDao.upsertQuest(quest)
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.onLocalQuestMutated(quest.title, deleted = quest.is_destroyed)
     }
 
     suspend fun deleteQuest(quest: CommonQuestInfo) {
         questDao.deleteQuest(quest)
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.onLocalQuestMutated(quest.title, deleted = true)
     }
 
     suspend fun deleteQuestByTitle(title: String) {
         questDao.deleteQuestByTitle(title)
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.onLocalQuestMutated(title, deleted = true)
     }
 
     suspend fun markAsSynced(id: String) {

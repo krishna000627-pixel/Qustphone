@@ -234,6 +234,7 @@ class AppBlockerService : Service() {
                 runCatching {
                     val u = userRepository.userInfo
                     val activeCount = questRepository.getAllQuestsAsList().count { !it.is_destroyed }
+                    neth.iecal.questphone.core.sync.AutoMirrorEngine.triggerSync(applicationContext, debounceMs = 150L)
                     QuestBlockBridge.requestSync(
                         applicationContext,
                         coins = u.coins,

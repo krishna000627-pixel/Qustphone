@@ -37,6 +37,10 @@ class MyApp : Application(), Configuration.Provider {
                 SyncTrigger.init(this, userRepository, questRepository)
             } catch (_: Exception) {}
             try {
+                neth.iecal.questphone.core.sync.AutoMirrorEngine.init(this)
+                neth.iecal.questphone.core.sync.AutoMirrorEngine.triggerSync(this, debounceMs = 300L)
+            } catch (_: Exception) {}
+            try {
                 val u = userRepository.userInfo
                 neth.iecal.questphone.core.sync.QuestBlockBridge.requestSync(
                     ctx = this,

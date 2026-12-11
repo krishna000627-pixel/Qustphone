@@ -206,6 +206,7 @@ object UnifiedRulesStore {
         _profile.value = stamped
         if (broadcast) {
             QuestBlockBridge.broadcastRules(ctx, stamped)
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(ctx)
         }
         return stamped
     }
@@ -233,6 +234,10 @@ object UnifiedRulesStore {
             .putString(KEY_FOCUS_TITLE, title)
             .putBoolean(KEY_FOCUS_STRICT, strict)
             .apply()
+        if (!QuestBlockBridge.isApplyingExternal) {
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.recordFocusUpdated(ctx)
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(ctx)
+        }
     }
 
     fun sharedFocusUntil(ctx: Context): Long = sp(ctx).getLong(KEY_FOCUS_UNTIL, 0L)

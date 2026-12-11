@@ -509,6 +509,8 @@ class MainActivity : ComponentActivity() {
         handleNotificationIntent(intent)
         super.onResume()
         gitHubSyncManager.flushPendingIfOnline()
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.init(this)
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.triggerSync(this, debounceMs = 150L)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

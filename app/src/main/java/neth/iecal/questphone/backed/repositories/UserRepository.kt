@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import neth.iecal.questphone.app.screens.game.CoinTransactionLogger
+import neth.iecal.questphone.core.sync.AutoMirrorEngine
 import neth.iecal.questphone.core.sync.QuestBlockBridge
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -128,6 +129,30 @@ class UserRepository @Inject constructor(
     fun updateBlockedAppsSet(set: Set<String>){
         userInfo.blockedAndroidPackages = set
         saveUserInfo()
+        if (!QuestBlockBridge.isApplyingExternal) {
+            AutoMirrorEngine.recordBlockedUpdated(context)
+            AutoMirrorEngine.notifyLocalChange(context)
+        }
+    }
+
+    fun applyExternalBlockedApps(packages: Set<String>) {
+        if (userInfo.blockedAndroidPackages == packages) return
+        userInfo.blockedAndroidPackages = packages
+        saveUserInfoSilent()
+    }
+
+    fun applyExternalProgress(remoteXp: Int, remoteStreak: Int): Boolean {
+        var changed = false
+        if (remoteXp > userInfo.xp) {
+            userInfo.xp = remoteXp
+            changed = true
+        }
+        if (remoteStreak > userInfo.streak.currentStreak) {
+            userInfo.streak.currentStreak = remoteStreak
+            changed = true
+        }
+        if (changed) saveUserInfoSilent()
+        return changed
     }
 
     fun updateUnlockedAppsSet(set: Map<String,Long>){
@@ -193,6 +218,8 @@ class UserRepository @Inject constructor(
         saveUserInfo()
         CoinTransactionLogger.record(context, amount, "Loan: borrowed $amount GC")
         QuestBlockBridge.broadcastCoinDelta(context, amount, "Loan borrowed", userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
+        AutoMirrorEngine.recordCoinsUpdated(context)
+        AutoMirrorEngine.notifyLocalChange(context)
     }
 
     fun repayLoan(amount: Int): Boolean {
@@ -388,6 +415,8 @@ class UserRepository @Inject constructor(
         saveUserInfo()
         CoinTransactionLogger.record(context, -number, reason)
         QuestBlockBridge.broadcastCoinDelta(context, -number, reason, userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
+        AutoMirrorEngine.recordCoinsUpdated(context)
+        AutoMirrorEngine.notifyLocalChange(context)
     }
 
     fun addCoins(addedCoins: Int, reason: String = "Quest reward"): Int {
@@ -407,6 +436,8 @@ class UserRepository @Inject constructor(
         saveUserInfo()
         CoinTransactionLogger.record(context, actualAdded, reason)
         QuestBlockBridge.broadcastCoinDelta(context, actualAdded, reason, userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
+        AutoMirrorEngine.recordCoinsUpdated(context)
+        AutoMirrorEngine.notifyLocalChange(context)
         return actualAdded
     }
 
