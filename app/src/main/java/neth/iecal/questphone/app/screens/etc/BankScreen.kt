@@ -1,5 +1,7 @@
 package neth.iecal.questphone.app.screens.etc
 
+import androidx.compose.foundation.BorderStroke
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility

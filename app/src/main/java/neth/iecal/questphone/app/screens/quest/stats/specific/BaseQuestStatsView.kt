@@ -1,5 +1,7 @@
 package neth.iecal.questphone.app.screens.quest.stats.specific
 
+import androidx.compose.foundation.BorderStroke
+
 // BaseQuestStatsViewVM.kt
 import android.content.ClipData
 import android.content.ClipboardManager
