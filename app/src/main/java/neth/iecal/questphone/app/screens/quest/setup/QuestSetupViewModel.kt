@@ -29,8 +29,11 @@ open class QuestSetupViewModel(
      * Sets value to the questinfo state that doesnt contain the questjson field
      */
     suspend fun loadQuestUpperData(id:String?, integrationId: BaseIntegrationId, onQuestLoaded:(CommonQuestInfo) -> Unit = {}){
-        val quest = loadQuestData(id.toString())
+        val quest = if (id.isNullOrBlank() || id == "ntg") null else loadQuestData(id)
         questInfoState.value.fromBaseQuest(quest ?: CommonQuestInfo(integration_id = integrationId))
+        if (quest != null) {
+            runCatching { onQuestLoaded(quest) }
+        }
     }
     fun loadQuestUpperData(commonQuestInfo: CommonQuestInfo){
         questInfoState.value.fromBaseQuest(commonQuestInfo)

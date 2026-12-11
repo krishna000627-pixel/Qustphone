@@ -301,9 +301,9 @@ object AutoMirrorEngine {
                 else -> "daily"
             }
             val difficulty = when {
+                q.reward >= 40 -> 3
+                q.reward >= 20 -> 2
                 extraObj != null && extraObj.has("difficulty") -> extraObj.optInt("difficulty", 1).coerceIn(1, 3)
-                q.reward >= 12 -> 3
-                q.reward >= 7 -> 2
                 else -> 1
             }
             val challengeDays = extraObj?.optInt("challengeDays", 0) ?: 0
@@ -513,25 +513,43 @@ object AutoMirrorEngine {
                         val doneToday = q.optBoolean("doneToday", false)
                         val stepsArr = q.optJSONArray("steps") ?: JSONArray()
 
+                        val integrationId = when (questType) {
+                            "focus" -> BaseIntegrationId.DEEP_FOCUS
+                            "weekly" -> BaseIntegrationId.WEEKLY
+                            "challenge" -> BaseIntegrationId.CHALLENGE
+                            "routine" -> BaseIntegrationId.ROUTINE
+                            "onetime" -> BaseIntegrationId.ONE_TIME
+                            else -> if (isFocus) BaseIntegrationId.DEEP_FOCUS else BaseIntegrationId.DAILY
+                        }
+                        val reward = when (difficulty) {
+                            3 -> 50
+                            2 -> 25
+                            else -> 10
+                        }
+                        val selectedDays = maskToDaysSet(daysMask)
+                        val localExtra = localEntry?.let { runCatching { JSONObject(it.quest_json) }.getOrNull() }
+                        val localStepsCount = localExtra?.optJSONArray("steps")?.length() ?: 0
+                        val localChallengeDays = localExtra?.optInt("challengeDays", 0) ?: 0
+                        val isLegacyType = localEntry != null && (
+                            localEntry.integration_id == BaseIntegrationId.SWIFT_MARK ||
+                                localEntry.integration_id == BaseIntegrationId.OPTIONAL_QUEST
+                            )
+                        val typeOrConfigDrifted = localEntry != null && (
+                            localEntry.integration_id != integrationId ||
+                                localEntry.reward != reward ||
+                                localEntry.selected_days != selectedDays ||
+                                (questType == "routine" && localStepsCount != stepsArr.length()) ||
+                                (questType == "challenge" && localChallengeDays != challengeDays)
+                            )
+
                         val shouldWrite = localEntry == null ||
                             localEntry.is_destroyed ||
+                            isLegacyType ||
                             remoteUpdatedAt > localUpdatedAt ||
-                            (doneToday && localEntry.last_completed_on != todayStr)
+                            (doneToday && localEntry.last_completed_on != todayStr) ||
+                            (typeOrConfigDrifted && remoteUpdatedAt >= localUpdatedAt)
 
                         if (shouldWrite) {
-                            val integrationId = when (questType) {
-                                "focus" -> BaseIntegrationId.DEEP_FOCUS
-                                "weekly" -> BaseIntegrationId.WEEKLY
-                                "challenge" -> BaseIntegrationId.CHALLENGE
-                                "routine" -> BaseIntegrationId.ROUTINE
-                                "onetime" -> BaseIntegrationId.ONE_TIME
-                                else -> if (isFocus) BaseIntegrationId.DEEP_FOCUS else BaseIntegrationId.DAILY
-                            }
-                            val reward = when (difficulty) {
-                                3 -> 15
-                                2 -> 10
-                                else -> 5
-                            }
                             val questJson = if (isFocus) {
                                 val cfg = FocusTimeConfig(
                                     initialTime = durationMin.toString(),
@@ -555,7 +573,7 @@ object AutoMirrorEngine {
                                     if (stepsArr.length() > 0) put("steps", stepsArr)
                                 }.toString()
                             }
-                            val selectedDays = maskToDaysSet(daysMask)
+                            val effectiveTs = if (remoteUpdatedAt > 0L) remoteUpdatedAt else System.currentTimeMillis()
                             val base = localEntry ?: CommonQuestInfo(title = title)
                             val updated = base.copy(
                                 title = title,
@@ -567,10 +585,10 @@ object AutoMirrorEngine {
                                 category = category,
                                 is_destroyed = false,
                                 last_completed_on = if (doneToday) todayStr else base.last_completed_on,
-                                last_updated = maxOf(remoteUpdatedAt, System.currentTimeMillis()),
+                                last_updated = effectiveTs,
                             )
                             questRepo.upsertQuest(updated)
-                            recordQuestUpdated(ctx, key, updated.last_updated)
+                            recordQuestUpdated(ctx, key, effectiveTs)
                             if (doneToday && questType == "routine") {
                                 UnifiedRulesStore.markRoutineDoneDate(ctx, todayStr)
                             }

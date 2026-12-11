@@ -87,6 +87,10 @@ import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import neth.iecal.questphone.BuildConfig
 import neth.iecal.questphone.R
+import androidx.compose.material3.Surface
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import neth.iecal.questphone.app.screens.quest.canonicalQuestType
 import neth.iecal.questphone.app.navigation.LauncherDialogRoutes
 import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.app.screens.components.TopBarActions
@@ -441,24 +445,39 @@ fun HomeScreen(
                                             )
                                             .padding(vertical = 5.dp, horizontal = 2.dp)
                                     ) {
-                                        Box(
+                                        val qType = baseQuest.canonicalQuestType()
+                                        Image(
+                                            painter = painterResource(qType.icon),
+                                            contentDescription = qType.label,
+                                            contentScale = ContentScale.Crop,
                                             modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(
-                                                    if (!isCompleted && !isFailed)
-                                                        dotColor.copy(alpha = dotGlow)
-                                                    else dotColor
-                                                )
+                                                .size(22.dp)
+                                                .clip(RoundedCornerShape(6.dp))
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = baseQuest.title,
                                             fontWeight = FontWeight.Light,
-                                            fontSize = 21.sp,
+                                            fontSize = 20.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             color = if (isFailed && !isCompleted) smoothRed else MaterialTheme.colorScheme.onSurface,
-                                            textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                                            textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = dotColor.copy(alpha = if (!isCompleted && !isFailed) 0.14f + 0.08f * dotGlow else 0.14f)
+                                        ) {
+                                            Text(
+                                                text = qType.label,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = dotColor,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
                                     // XP float on complete
                                     if (isCompleted) {

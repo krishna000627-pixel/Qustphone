@@ -20,8 +20,10 @@ class QuestRepository @Inject constructor(
     private val questDao: QuestDao
 ){
     suspend fun upsertQuest(quest: CommonQuestInfo) {
-        // Habit Creation Auto-Clamp (Plugin Store spec §3): rewardAmount = min(inputAmount, 15)
         if (quest.reward > 50) quest.reward = 50
+        if (!neth.iecal.questphone.core.sync.QuestBlockBridge.isApplyingExternal) {
+            quest.last_updated = System.currentTimeMillis()
+        }
         questDao.upsertQuest(quest)
         neth.iecal.questphone.backed.sync.SyncTrigger.push()
         neth.iecal.questphone.core.sync.AutoMirrorEngine.onLocalQuestMutated(quest.title, deleted = quest.is_destroyed)
@@ -60,6 +62,10 @@ class QuestRepository @Inject constructor(
     }
 
     suspend fun updateQuest(quest: CommonQuestInfo) {
+        if (quest.reward > 50) quest.reward = 50
+        if (!neth.iecal.questphone.core.sync.QuestBlockBridge.isApplyingExternal) {
+            quest.last_updated = System.currentTimeMillis()
+        }
         questDao.upsertQuest(quest)
         neth.iecal.questphone.core.sync.AutoMirrorEngine.onLocalQuestMutated(quest.title, deleted = quest.is_destroyed)
     }
