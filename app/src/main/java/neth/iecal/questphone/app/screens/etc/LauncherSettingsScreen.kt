@@ -872,176 +872,25 @@ fun LauncherSettingsScreen(
                 // 5. SYNC, BACKUP & PLUGINS
                 if (showSync) {
                     item {
-                        var qbSyncExpanded by remember { mutableStateOf(true) }
-                        var qbAutoYield by remember { mutableStateOf(QuestBlockBridge.isAutoYieldEnabled(context)) }
-                        var qbCoinSync by remember { mutableStateOf(QuestBlockBridge.isCoinSyncEnabled(context)) }
-                        var qbQuestSync by remember { mutableStateOf(QuestBlockBridge.isQuestSyncEnabled(context)) }
                         val qbStatus by QuestBlockBridge.status.collectAsState()
                         val qpCoins by settingsVm.userRepository.coinsState.collectAsState()
                         LaunchedEffect(Unit) {
                             QuestBlockBridge.refreshStatus(context)
-                            settingsVm.syncWithQuestBlock(context)
                         }
                         SettingsGroupCard(title = "SYNC, BACKUP & PLUGINS") {
-                            if (matches(SettingsCategory.SYNC, "questblock", "coin", "sync", "bridge")) {
+                            if (matches(SettingsCategory.SYNC, "questblock", "coin", "sync", "bridge", "hub", "hardness")) {
                                 val qbSubtitle = when {
-                                    !qbStatus.peerInstalled -> "QuestBlock not installed"
-                                    qbStatus.peerCoins >= 0 -> {
-                                        val diff = qpCoins - qbStatus.peerCoins
-                                        "QuestPhone: $qpCoins GC | QuestBlock: ${qbStatus.peerCoins} GC" +
-                                            if (diff == 0) " (Matched)" else " (Diff ${if (diff > 0) "+$diff" else "$diff"})"
-                                    }
-                                    else -> "Installed · Tap Sync Now to connect"
+                                    !qbStatus.peerInstalled -> "QuestBlock not installed · Coins, quests, rules & hardness"
+                                    qbStatus.peerCoins >= 0 -> "QuestPhone: $qpCoins GC | QuestBlock: ${qbStatus.peerCoins} GC"
+                                    else -> "Coins, 6-type quests, unified hardness & force-kill sync"
                                 }
-                                SettingsExpandRow(
+                                SettingsNavRow(
                                     icon = Icons.Rounded.Sync,
-                                    title = "QuestBlock Link",
+                                    title = "Ecosystem Sync Hub",
                                     subtitle = qbSubtitle,
-                                    expanded = qbSyncExpanded,
-                                    onToggle = { qbSyncExpanded = !qbSyncExpanded }
+                                    badge = if (qbStatus.peerInstalled && qbStatus.peerLastSeenAt > 0L) "Linked" else null,
+                                    onClick = { navigateSafe(RootRoute.SyncHub.route) }
                                 )
-                                AnimatedVisibility(visible = qbSyncExpanded) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
-                                    ) {
-                                        val statusText = buildString {
-                                            append(
-                                                if (!qbStatus.peerInstalled) "QuestBlock app not found"
-                                                else if (qbStatus.peerLastSeenAt > 0L) "Connected"
-                                                else "Ready to sync"
-                                            )
-                                            if (qbStatus.peerLastSeenAt > 0L) {
-                                                append(if (qbStatus.peerYielded) " · Blocker paused (QuestPhone Home)" else " · Blocker active")
-                                            }
-                                            if (qbStatus.pendingCount > 0) append(" · ${qbStatus.pendingCount} pending")
-                                        }
-                                        Button(
-                                            onClick = { navigateSafe(RootRoute.SyncHub.route) },
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Open Ecosystem Sync Hub") }
-                                        Text(
-                                            text = statusText,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (qbStatus.peerInstalled && qbStatus.peerLastSeenAt > 0L) Color(0xFF4CAF50) else scheme.onSurface.copy(alpha = 0.75f)
-                                        )
-                                        if (qbStatus.lastSummary.isNotBlank()) {
-                                            Text(qbStatus.lastSummary, fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
-                                        }
-                                        val qpYieldedNow = remember(qbAutoYield, refreshTick, isDefaultLauncher) {
-                                            QuestBlockBridge.shouldYieldToQuestBlock(context, forceRefresh = true)
-                                        }
-                                        val blockerStatusLine = when {
-                                            !qbStatus.peerInstalled -> "QuestPhone Blocker: Active (QuestBlock not installed)"
-                                            qpYieldedNow -> "QuestPhone Blocker: Paused (not default launcher) · QuestBlock: Active"
-                                            isDefaultLauncher -> "QuestPhone Blocker: Active (default launcher) · QuestBlock: Paused"
-                                            else -> "QuestPhone Blocker: Active (auto-pause disabled)"
-                                        }
-                                        Text(
-                                            text = blockerStatusLine,
-                                            fontSize = 11.sp,
-                                            color = if (qpYieldedNow) Color(0xFFFFB74D) else scheme.onSurface.copy(alpha = 0.7f)
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("Auto-pause when not default launcher", fontSize = 13.sp, color = scheme.onSurface)
-                                                Text("Turns QuestPhone blocker off on other launchers so QuestBlock takes over", fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
-                                            }
-                                            Switch(
-                                                checked = qbAutoYield,
-                                                onCheckedChange = {
-                                                    qbAutoYield = it
-                                                    QuestBlockBridge.setAutoYieldEnabled(context, it)
-                                                    settingsVm.syncWithQuestBlock(context)
-                                                }
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("Guaranteed Coin Sync", fontSize = 13.sp, color = scheme.onSurface)
-                                                Text("Durable outbox + ACK dedup keeps coins matched", fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
-                                            }
-                                            Switch(
-                                                checked = qbCoinSync,
-                                                onCheckedChange = {
-                                                    qbCoinSync = it
-                                                    QuestBlockBridge.setCoinSyncEnabled(context, it)
-                                                }
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("Cross-app Quest Sync", fontSize = 13.sp, color = scheme.onSurface)
-                                                Text("Push and import active quests between both apps", fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
-                                            }
-                                            Switch(
-                                                checked = qbQuestSync,
-                                                onCheckedChange = {
-                                                    qbQuestSync = it
-                                                    QuestBlockBridge.setQuestSyncEnabled(context, it)
-                                                }
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Button(
-                                                onClick = {
-                                                    settingsVm.syncWithQuestBlock(context)
-                                                    android.widget.Toast.makeText(context, "Sync request sent to QuestBlock", android.widget.Toast.LENGTH_SHORT).show()
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text("Sync Now") }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    settingsVm.pushQuestsToQuestBlock(context) { n ->
-                                                        android.widget.Toast.makeText(context, "Sent $n quest(s) to QuestBlock", android.widget.Toast.LENGTH_SHORT).show()
-                                                    }
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text("Push Quests") }
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    settingsVm.pushBalanceToQuestBlock(context)
-                                                    android.widget.Toast.makeText(context, "Pushed balance to QuestBlock", android.widget.Toast.LENGTH_SHORT).show()
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text("Push Coins") }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    val ok = settingsVm.pullBalanceFromQuestBlock(context)
-                                                    val msg = if (ok) "Matched coins to QuestBlock" else "Tap Sync Now first to read QuestBlock balance"
-                                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text("Pull Coins") }
-                                        }
-                                        OutlinedButton(
-                                            onClick = { openDefaultLauncherSettings(context) },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Switch Default Home Launcher") }
-                                    }
-                                }
                             }
                             if (matches(SettingsCategory.SYNC, "backup", "restore", "export")) {
                                 SettingsNavRow(
