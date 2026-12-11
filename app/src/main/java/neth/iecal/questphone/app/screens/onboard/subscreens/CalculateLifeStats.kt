@@ -94,7 +94,7 @@ fun CalculateLifeStats() {
     ) {
         SettingsSectionCard(
             modifier = Modifier.fillMaxWidth(),
-            accentBorder = true
+            accentBorder = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
         ) {
             Column(
                 modifier = Modifier

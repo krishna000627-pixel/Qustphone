@@ -64,7 +64,7 @@ fun OverlayScreenPerm(isOnBoardingScreen: Boolean = true) {
     ) {
         SettingsSectionCard(
             modifier = Modifier.fillMaxWidth(),
-            accentBorder = granted
+            accentBorder = if (granted) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else null
         ) {
             Column(
                 modifier = Modifier
