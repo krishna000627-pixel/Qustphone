@@ -208,73 +208,38 @@ private fun PasscodeKey(label: String, onClick: () -> Unit) {
 
 // ─── Main Tabbed Screen ───────────────────────────────────────────────────────
 
-private val tabs = listOf("About", "Kundali", "Spiritual")
-
 @Composable
 private fun MainMyLifeScreen(navController: NavController, onRequestSettings: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
     var data by remember { mutableStateOf(MyLifeStorage.load(ctx)) }
-
-    fun reload() { data = MyLifeStorage.load(ctx) }
 
     Scaffold(
         containerColor = cs.background,
         topBar = {
-            Column(modifier = Modifier.background(cs.background)) {
-                SettingsTopBar(
-                    title = "My Life",
-                    subtitle = data.profile.name.ifBlank { "Personal Archive" },
-                    onBack = { navController.popBackStack() },
-                    actions = {
-                        IconButton(onClick = onRequestSettings) {
-                            Icon(Icons.Default.Settings, "MyLife Settings", tint = cs.onSurfaceVariant)
-                        }
-                    }
-                )
-                androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(tabs.size) { i ->
-                        val active = selectedTab == i
-                        Surface(
-                            onClick = { selectedTab = i },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (active) cs.primary else cs.surfaceContainerLow,
-                            border = if (active) null else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = tabs[i],
-                                fontSize = 13.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) cs.onPrimary else cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
-                        }
+            SettingsTopBar(
+                title = "My Life",
+                subtitle = data.profile.name.ifBlank { "Personal Archive" },
+                onBack = { navController.popBackStack() },
+                actions = {
+                    IconButton(onClick = onRequestSettings) {
+                        Icon(Icons.Default.Settings, "MyLife Settings", tint = cs.onSurfaceVariant)
                     }
                 }
-            }
+            )
         }
     ) { padding ->
-        Box(
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-        ) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "tab_content"
-            ) { tab ->
-                when (tab) {
-                    0 -> ProfileSection(data.profile)
-                    1 -> KundaliSection()
-                    2 -> SpiritualSection(data)
-                }
+        ) { page ->
+            when (page) {
+                0 -> ProfileSection(data.profile)
+                1 -> KundaliSection()
+                2 -> SpiritualSection(data)
             }
         }
     }

@@ -888,7 +888,7 @@ fun LauncherSettingsScreen(
                                     icon = Icons.Rounded.Shield,
                                     title = "Distraction Blocker",
                                     subtitle = "Fun limit, Shorts/Reels, Website blocker, YT Study Gate & Anti-Tamper",
-                                    badge = if (neth.iecal.questphone.core.blocker.QuestPhoneAccessibilityService.isRunning()) "Live" else null,
+                                    badge = if (neth.iecal.questphone.core.blocker.QuestPhoneAccessibilityService.isEnabled(context)) "Live" else null,
                                     onClick = { navigateSafe(RootRoute.DistractionBlocker.route) }
                                 )
                             }

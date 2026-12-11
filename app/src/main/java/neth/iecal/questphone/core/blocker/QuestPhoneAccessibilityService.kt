@@ -1,8 +1,14 @@
 package neth.iecal.questphone.core.blocker
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -288,6 +294,51 @@ class QuestPhoneAccessibilityService : AccessibilityService() {
         var instance: QuestPhoneAccessibilityService? = null
 
         fun isRunning(): Boolean = instance != null
+
+        fun isEnabled(context: Context): Boolean {
+            if (instance != null) return true
+            val pkg = context.packageName
+            val shortName = QuestPhoneAccessibilityService::class.java.simpleName
+            val fullName = QuestPhoneAccessibilityService::class.java.name
+            val enabledByManager = runCatching {
+                val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                    ?.any { info ->
+                        val si = info.resolveInfo?.serviceInfo
+                        si != null && si.packageName == pkg &&
+                            (si.name == fullName || si.name.endsWith(".$shortName"))
+                    } == true
+            }.getOrDefault(false)
+            if (enabledByManager) return true
+
+            val enabledBySettings = runCatching {
+                val raw = Settings.Secure.getString(
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ).orEmpty()
+                raw.split(':').any { entry ->
+                    entry.contains(pkg, ignoreCase = true) && entry.contains(shortName, ignoreCase = true)
+                }
+            }.getOrDefault(false)
+            return enabledBySettings
+        }
+
+        fun openAccessibilitySettings(context: Context) {
+            val component = ComponentName(context, QuestPhoneAccessibilityService::class.java).flattenToString()
+            val targeted = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val args = Bundle().apply { putString(":settings:fragment_args_key", component) }
+                putExtra(":settings:fragment_args_key", component)
+                putExtra(":settings:show_fragment_args", args)
+            }
+            runCatching { context.startActivity(targeted) }.onFailure {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
 
         private val YOUTUBE_PKGS = setOf(
             "com.google.android.youtube",

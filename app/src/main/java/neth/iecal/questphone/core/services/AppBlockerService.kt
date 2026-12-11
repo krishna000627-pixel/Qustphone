@@ -108,16 +108,12 @@ class AppBlockerService : Service() {
 
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        // Channel MUST exist before startForeground() — create it first
+    private fun ensureForeground() {
         createNotificationChannel()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                // Android 14+ requires foreground service type
                 startForeground(NOTIFICATION_ID, createNotification(), FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
-                // Android 12/13 — no type needed, using type causes Bad notification crash
                 startForeground(NOTIFICATION_ID, createNotification())
             }
         } catch (e: Exception) {
@@ -128,6 +124,11 @@ class AppBlockerService : Service() {
                 Log.e(TAG, "Fallback startForeground failed: ${inner.message}")
             }
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureForeground()
         Log.d(TAG, "AppBlockService onCreate")
         try {
             usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
@@ -165,6 +166,7 @@ class AppBlockerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForeground()
         return START_STICKY
     }
 
@@ -179,7 +181,7 @@ class AppBlockerService : Service() {
         val notificationManager = getSystemService(NotificationManager::class.java)
         notificationManager.cancel(NOTIFICATION_ID)
 
-        unregisterReceiver(refreshReceiver)
+        runCatching { unregisterReceiver(refreshReceiver) }
 
     }
 

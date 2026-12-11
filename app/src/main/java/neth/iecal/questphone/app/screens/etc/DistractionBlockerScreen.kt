@@ -1,7 +1,5 @@
 package neth.iecal.questphone.app.screens.etc
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,23 +8,31 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavHostController
 import neth.iecal.questphone.app.navigation.RootRoute
+import neth.iecal.questphone.app.screens.onboard.subscreens.SelectAppsModes
 import neth.iecal.questphone.core.blocker.DistractionBlockerStore
 import neth.iecal.questphone.core.blocker.QuestPhoneAccessibilityService
 
@@ -37,27 +43,62 @@ private val POPULAR_BLOCKED_SITES = listOf("instagram.com", "reddit.com", "x.com
 fun DistractionBlockerScreen(navController: NavHostController) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var cfg by remember { mutableStateOf(DistractionBlockerStore.load(ctx)) }
+    var accessibilityOn by remember { mutableStateOf(QuestPhoneAccessibilityService.isEnabled(ctx)) }
     var siteInput by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    val accessibilityOn = QuestPhoneAccessibilityService.isRunning()
+    fun reload() {
+        cfg = DistractionBlockerStore.load(ctx)
+        accessibilityOn = QuestPhoneAccessibilityService.isEnabled(ctx)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reload()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun requireAccessibilityIfEnabling(enabling: Boolean, apply: () -> Unit) {
+        apply()
+        reload()
+        if (enabling && !accessibilityOn) {
+            statusMessage = "Turn on QuestPhone in Accessibility Settings to activate this guard."
+            QuestPhoneAccessibilityService.openAccessibilitySettings(ctx)
+        }
+    }
+
     val funUsedMin = remember(cfg) { DistractionBlockerStore.funMinutesUsedToday(ctx) }
     val effectiveLimit = remember(cfg) { DistractionBlockerStore.effectiveFunLimitMin(ctx) }
     val (ytShortsBlocked, igReelsBlocked) = remember(cfg) { DistractionBlockerStore.shortsBlockedToday(ctx) }
     val inLockWindow = remember(cfg) { DistractionBlockerStore.isInLockWindowNow(ctx) }
 
-    fun reload() {
-        cfg = DistractionBlockerStore.load(ctx)
+    val activeGuardsCount = remember(cfg) {
+        listOf(
+            cfg.blockShortsReels,
+            cfg.ytStudyGate,
+            cfg.antiTamper,
+            cfg.focusEscapeGuard,
+            cfg.autoBedtime,
+            cfg.blockedSites.isNotEmpty()
+        ).count { it }
     }
+
+    val shieldGreen = Color(0xFF4CAF50)
+    val shieldAmber = Color(0xFFFFB74D)
 
     Scaffold(
         containerColor = cs.background,
         topBar = {
             SettingsTopBar(
                 title = "Distraction Blocker",
-                subtitle = "QuestBlock-grade shield · Commitment Lock active",
+                subtitle = if (accessibilityOn) "Live Shield · $activeGuardsCount/6 guards active" else "Accessibility needed for in-app guards",
                 onBack = { navController.popBackStack() }
             )
         }
@@ -70,85 +111,139 @@ fun DistractionBlockerScreen(navController: NavHostController) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp)
         ) {
-            // 1. Live Shield Status Hero Card
+            // 1. Enhanced Live Shield Hero Card
             item {
-                SettingsSectionCard(
-                    accentBorder = if (accessibilityOn) cs.primary.copy(alpha = 0.45f) else cs.error.copy(alpha = 0.4f)
+                val accent = if (accessibilityOn) shieldGreen else cs.error
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, accent.copy(alpha = if (accessibilityOn) 0.45f else 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(enabled = !accessibilityOn) {
+                            QuestPhoneAccessibilityService.openAccessibilitySettings(ctx)
+                        }
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        accent.copy(alpha = 0.12f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = if (accessibilityOn) cs.primary else cs.error,
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = if (accessibilityOn) "Accessibility Shield Active" else "Accessibility Shield Off",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.onSurface
-                                )
-                                Text(
-                                    text = if (accessibilityOn) {
-                                        "Shorts, Websites, YT Study Gate & Anti-Tamper live"
-                                    } else {
-                                        "Enable for Shorts/Reels, Website Blocker & Anti-Tamper"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant
-                                )
-                            }
-                        }
-                        if (!accessibilityOn) {
-                            FilledTonalButton(
-                                onClick = {
-                                    runCatching {
-                                        ctx.startActivity(
-                                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(accent.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (accessibilityOn) Icons.Default.CheckCircle else Icons.Default.Shield,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Column {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(accent)
+                                        )
+                                        Text(
+                                            text = if (accessibilityOn) "Accessibility Shield Live" else "Accessibility Off",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = cs.onSurface
                                         )
                                     }
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text("Enable", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = if (accessibilityOn) {
+                                            "Shorts/Reels, Website Blocker, Study Gate & Anti-Tamper active"
+                                        } else {
+                                            "Tap to open Android Accessibility Settings and enable QuestPhone"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
                             }
-                        } else {
-                            SettingsBadge(text = "LIVE", color = Color(0xFF4CAF50))
+                            if (accessibilityOn) {
+                                SettingsBadge(text = "LIVE", color = shieldGreen)
+                            }
                         }
-                    }
 
-                    Spacer(Modifier.height(6.dp))
+                        if (!accessibilityOn) {
+                            Button(
+                                onClick = { QuestPhoneAccessibilityService.openAccessibilitySettings(ctx) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = cs.primary,
+                                    contentColor = cs.onPrimary
+                                ),
+                                contentPadding = PaddingValues(vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Open Accessibility Settings",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ShieldMetricTile(
-                            label = "Fun Used",
-                            value = if (effectiveLimit > 0) "${funUsedMin}/${effectiveLimit}m" else "${funUsedMin}m",
-                            modifier = Modifier.weight(1f)
-                        )
-                        ShieldMetricTile(
-                            label = "Shorts Blocked",
-                            value = "${ytShortsBlocked + igReelsBlocked}",
-                            modifier = Modifier.weight(1f)
-                        )
-                        ShieldMetricTile(
-                            label = "Window",
-                            value = if (inLockWindow) "Locked" else "Open",
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ShieldMetricTile(
+                                label = "Fun Used",
+                                value = if (effectiveLimit > 0) "${funUsedMin}/${effectiveLimit}m" else "${funUsedMin}m",
+                                accent = if (effectiveLimit > 0 && funUsedMin >= effectiveLimit) cs.error else cs.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ShieldMetricTile(
+                                label = "Shorts Blocked",
+                                value = "${ytShortsBlocked + igReelsBlocked}",
+                                accent = shieldAmber,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ShieldMetricTile(
+                                label = "Window",
+                                value = if (inLockWindow) "Locked" else "Open",
+                                accent = if (inLockWindow) cs.error else shieldGreen,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -267,43 +362,67 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                 }
             }
 
-            // 4. Accessibility Guards (Shorts, YT Study Gate, Anti-Tamper, Focus Escape, Bedtime)
-            item { SettingsSectionHeader("In-App & System Guards") }
+            // 4. Accessibility Guards (auto-opens Settings if Accessibility not granted)
+            item {
+                SettingsSectionHeader(
+                    if (accessibilityOn) "In-App & System Guards" else "In-App & System Guards (Requires Accessibility)"
+                )
+            }
             item {
                 SettingsSectionCard {
                     BlockerToggleRow(
                         title = "Block YouTube Shorts & Instagram Reels",
                         subtitle = "Blocks short-form feeds without blocking the whole app",
                         checked = cfg.blockShortsReels,
-                        onCheckedChange = { DistractionBlockerStore.setBlockShortsReels(ctx, it); reload() }
+                        onCheckedChange = { enabled ->
+                            requireAccessibilityIfEnabling(enabled) {
+                                DistractionBlockerStore.setBlockShortsReels(ctx, enabled)
+                            }
+                        }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "YouTube Study Gate",
                         subtitle = "Allows study lectures; blocks fun videos during lock/limit",
                         checked = cfg.ytStudyGate,
-                        onCheckedChange = { DistractionBlockerStore.setYtStudyGate(ctx, it); reload() }
+                        onCheckedChange = { enabled ->
+                            requireAccessibilityIfEnabling(enabled) {
+                                DistractionBlockerStore.setYtStudyGate(ctx, enabled)
+                            }
+                        }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "Strict Anti-Tamper Guard",
                         subtitle = "Blocks Force Stop & Uninstall for QuestPhone in Settings",
                         checked = cfg.antiTamper,
-                        onCheckedChange = { DistractionBlockerStore.setAntiTamper(ctx, it); reload() }
+                        onCheckedChange = { enabled ->
+                            requireAccessibilityIfEnabling(enabled) {
+                                DistractionBlockerStore.setAntiTamper(ctx, enabled)
+                            }
+                        }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "Hard Focus Escape Guard",
                         subtitle = "Blocks Notification Shade, Quick Settings & Recents in Focus",
                         checked = cfg.focusEscapeGuard,
-                        onCheckedChange = { DistractionBlockerStore.setFocusEscapeGuard(ctx, it); reload() }
+                        onCheckedChange = { enabled ->
+                            requireAccessibilityIfEnabling(enabled) {
+                                DistractionBlockerStore.setFocusEscapeGuard(ctx, enabled)
+                            }
+                        }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "Auto-Bedtime at Fun Limit",
                         subtitle = "Triggers Android Bedtime Quick Settings tile when limit hits",
                         checked = cfg.autoBedtime,
-                        onCheckedChange = { DistractionBlockerStore.setAutoBedtime(ctx, it); reload() }
+                        onCheckedChange = { enabled ->
+                            requireAccessibilityIfEnabling(enabled) {
+                                DistractionBlockerStore.setAutoBedtime(ctx, enabled)
+                            }
+                        }
                     )
                 }
             }
@@ -328,9 +447,10 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                         FilledIconButton(
                             onClick = {
                                 if (siteInput.isNotBlank()) {
-                                    DistractionBlockerStore.addBlockedSite(ctx, siteInput)
-                                    siteInput = ""
-                                    reload()
+                                    requireAccessibilityIfEnabling(true) {
+                                        DistractionBlockerStore.addBlockedSite(ctx, siteInput)
+                                        siteInput = ""
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -348,8 +468,9 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
-                                        DistractionBlockerStore.addBlockedSite(ctx, preset)
-                                        reload()
+                                        requireAccessibilityIfEnabling(true) {
+                                            DistractionBlockerStore.addBlockedSite(ctx, preset)
+                                        }
                                     }
                             ) {
                                 Text(
@@ -407,7 +528,11 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                     SettingsActionRow(
                         title = "Blocked & Distraction Apps",
                         subtitle = "Pick which apps are locked behind coins & rules",
-                        onClick = { navController.navigate(RootRoute.SelectApps.route) }
+                        onClick = {
+                            navController.navigate(
+                                "${RootRoute.SelectApps.route}${SelectAppsModes.ALLOW_ADD_AND_REMOVE.ordinal}"
+                            )
+                        }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     SettingsActionRow(
@@ -428,25 +553,31 @@ fun DistractionBlockerScreen(navController: NavHostController) {
 }
 
 @Composable
-private fun ShieldMetricTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun ShieldMetricTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(cs.surfaceVariant.copy(alpha = 0.45f))
-            .padding(vertical = 8.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .clip(RoundedCornerShape(12.dp))
+            .background(cs.surfaceVariant.copy(alpha = 0.4f))
+            .border(1.dp, cs.outline.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(
-            text = value,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = cs.onSurface
-        )
         Text(
             text = label,
             fontSize = 10.sp,
             color = cs.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent
         )
     }
 }
@@ -456,7 +587,7 @@ private fun BlockerToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: (Boolean) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -467,10 +598,14 @@ private fun BlockerToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface
             )
@@ -480,6 +615,9 @@ private fun BlockerToggleRow(
                 color = cs.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }
