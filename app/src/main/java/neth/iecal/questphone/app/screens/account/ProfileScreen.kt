@@ -37,7 +37,18 @@ import neth.iecal.questphone.R
 import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.app.screens.game.InventoryBox
 import neth.iecal.questphone.app.theme.LocalCustomTheme
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import neth.iecal.questphone.app.screens.quest.canonicalQuestType
+import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.core.blocker.DistractionBlockerStore
+import neth.iecal.questphone.core.blocker.QuestPhoneAccessibilityService
+import neth.iecal.questphone.core.rules.UnifiedRulesStore
+import neth.iecal.questphone.core.sync.AutoMirrorEngine
+import neth.iecal.questphone.data.IntegrationId
+import nethical.questphone.core.core.utils.getCurrentDate
 import nethical.questphone.data.xpToLevelUp
 import javax.inject.Inject
 
@@ -57,11 +68,14 @@ val MEDIEVAL_AVATARS = listOf(
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
-    val userRepository: UserRepository
+    val userRepository: UserRepository,
+    questRepository: QuestRepository,
 ) : ViewModel() {
     val coins = userRepository.coinsState
     val streak = userRepository.currentStreakState
     val userInfo get() = userRepository.userInfo
+    val allQuests = questRepository.getAllQuests()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     fun saveUserInfo() = userRepository.saveUserInfo()
 }
 
@@ -71,6 +85,15 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
     val context = LocalContext.current
     val coins by viewModel.coins.collectAsState()
     val streak by viewModel.streak.collectAsState()
+    val allQuests by viewModel.allQuests.collectAsState()
+    val mirrorTelemetry by AutoMirrorEngine.telemetry.collectAsState()
+    val todayStr = remember { getCurrentDate() }
+    val activeQuests = remember(allQuests) { allQuests.filter { !it.is_destroyed } }
+    val blockerCfg = remember { DistractionBlockerStore.load(context) }
+    val funUsedMin = remember { DistractionBlockerStore.funMinutesUsedToday(context) }
+    val funLimitMin = remember { DistractionBlockerStore.effectiveFunLimitMin(context) }
+    val unifiedRules = remember { UnifiedRulesStore.load(context) }
+    val shieldLive = QuestPhoneAccessibilityService.isRunning()
     val userInfo = viewModel.userInfo
     val scheme = MaterialTheme.colorScheme
     val customTheme = LocalCustomTheme.current
@@ -288,6 +311,226 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
                     Text(labels.analytics, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            // Discipline & 7-Day Streak Strip Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(scheme.surface)
+                    .border(1.dp, scheme.outline.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "DISCIPLINE & SHIELD",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        color = scheme.primary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = scheme.primary.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = unifiedRules.hardness.label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ProfileStatTile(
+                        icon = Icons.Rounded.Shield,
+                        label = "Blocker",
+                        value = if (shieldLive) "Live" else "Basic",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ProfileStatTile(
+                        icon = Icons.Rounded.Timer,
+                        label = "Fun Limit",
+                        value = if (funLimitMin > 0) "${funUsedMin}/${funLimitMin}m" else "Off",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ProfileStatTile(
+                        icon = Icons.Rounded.Sync,
+                        label = "Mirror",
+                        value = if (mirrorTelemetry.parityMatched) "Synced" else "Auto",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // 7-Day Streak Momentum Strip
+                val dayLabels = listOf("M", "T", "W", "T", "F", "S", "S")
+                val activeDots = streak.coerceIn(0, 7)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dayLabels.forEachIndexed { idx, d ->
+                        val lit = idx >= (7 - activeDots)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(if (lit) scheme.primary else scheme.surfaceVariant.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = d,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (lit) scheme.onPrimary else scheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 6-Type Quest Mastery Breakdown
+            val sixTypes = listOf(
+                IntegrationId.DAILY,
+                IntegrationId.WEEKLY,
+                IntegrationId.CHALLENGE,
+                IntegrationId.ROUTINE,
+                IntegrationId.DEEP_FOCUS,
+                IntegrationId.ONE_TIME,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(scheme.surface)
+                    .border(1.dp, scheme.outline.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
+                    .clickable { navController.navigate(RootRoute.ListAllQuest.route) { launchSingleTop = true } }
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "QUEST MASTERY (6 TYPES)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        color = scheme.primary
+                    )
+                    Text(
+                        text = "${activeQuests.count { it.last_completed_on == todayStr }}/${activeQuests.size} today",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
+
+                sixTypes.chunked(3).forEach { rowTypes ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowTypes.forEach { t ->
+                            val ofType = activeQuests.filter { it.canonicalQuestType() == t }
+                            val doneOfType = ofType.count { it.last_completed_on == todayStr }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(scheme.background.copy(alpha = 0.55f))
+                                    .border(1.dp, scheme.outline.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(t.icon),
+                                    contentDescription = t.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                )
+                                Text(
+                                    text = t.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$doneOfType/${ofType.size}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quick Hub Navigation Grid
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ProfileHubTile(
+                        icon = Icons.Rounded.Shield,
+                        title = "Distraction Blocker",
+                        subtitle = if (blockerCfg.blockShortsReels) "Shorts & Web Shield" else "Rules & Limits",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navController.navigate(RootRoute.DistractionBlocker.route) { launchSingleTop = true } }
+                    )
+                    ProfileHubTile(
+                        icon = Icons.Rounded.Sync,
+                        title = "Sync Hub",
+                        subtitle = if (mirrorTelemetry.peerInstalled) "Auto-Mirror Live" else "QuestBlock Link",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navController.navigate(RootRoute.SyncHub.route) { launchSingleTop = true } }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ProfileHubTile(
+                        icon = Icons.Rounded.ReceiptLong,
+                        title = "Coin Log",
+                        subtitle = "Earn & spend ledger",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navController.navigate(RootRoute.CoinTransactionLog.route) { launchSingleTop = true } }
+                    )
+                    ProfileHubTile(
+                        icon = Icons.Rounded.Assessment,
+                        title = "Weekly Report",
+                        subtitle = "Review & discipline",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navController.navigate(RootRoute.WeeklyReport.route) { launchSingleTop = true } }
+                    )
+                }
+            }
+
             // Inventory
             InventoryBox(navController = navController)
 
@@ -393,5 +636,58 @@ private fun ProfileStatTile(
         Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
         Text(label, fontSize = 10.sp, color = scheme.onSurface.copy(alpha = 0.55f))
+    }
+}
+
+@Composable
+private fun ProfileHubTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(scheme.surface)
+            .border(1.dp, scheme.outline.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(scheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = scheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontSize = 10.sp,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

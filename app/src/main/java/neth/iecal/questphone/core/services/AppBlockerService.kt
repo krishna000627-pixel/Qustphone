@@ -37,6 +37,8 @@ import neth.iecal.questphone.app.screens.launcher.QuestReminderActivity
 import neth.iecal.questphone.core.focus.BacklogWallActivity
 import neth.iecal.questphone.core.focus.isFocusMode
 import neth.iecal.questphone.core.focus.STUDY_WHITELIST
+import neth.iecal.questphone.core.blocker.DistractionBlockerStore
+import neth.iecal.questphone.core.blocker.QuestPhoneAccessibilityService
 import neth.iecal.questphone.backed.repositories.QuestRepositoryEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
@@ -465,12 +467,47 @@ class AppBlockerService : Service() {
         val allowedDistractionTime = (studyTime / ratio).toLong()
         val isRatioUnlocked = distractionTime < allowedDistractionTime
 
-        val inUnifiedLockWindow = UnifiedRulesStore.isWithinLockWindow(applicationContext)
+        val inUnifiedLockWindow = UnifiedRulesStore.isWithinLockWindow(applicationContext) ||
+            DistractionBlockerStore.isInLockWindowNow(applicationContext)
+        val funLimitHit = DistractionBlockerStore.isFunLimitReached(applicationContext)
+        val hardBlockNow = inUnifiedLockWindow || funLimitHit
+
+        // Apply Unlock Carry-Over when returning to a temporarily unlocked app
+        if (isTemporarilyUnlocked) {
+            val curExpiry = AppBlockerServiceInfo.unlockedApps[detectedForegroundPackage] ?: 0L
+            val ext = DistractionBlockerStore.consumeCarryOverExtensionMs(applicationContext, detectedForegroundPackage, curExpiry)
+            if (ext > 0L) {
+                AppBlockerServiceInfo.unlockedApps[detectedForegroundPackage] = curExpiry + ext
+                saveUnlockedAppsToServer()
+            }
+        }
+
+        // Track fun usage while inside a blocked app
+        if (isAppCurrentlyLocked && !hardBlockNow) {
+            DistractionBlockerStore.addFunMs(applicationContext, 1_500L)
+        }
+
+        // Per-app daily free allowance check
+        val appFreeMin = DistractionBlockerStore.getAppFreeLimitMin(applicationContext, detectedForegroundPackage)
+        val withinAppFreeAllowance = if (appFreeMin > 0 && !hardBlockNow) {
+            val appUsedMs = neth.iecal.questphone.core.utils.UsageStatsHelper(applicationContext)
+                .getForegroundStatsByDay(0)
+                .firstOrNull { it.packageName == detectedForegroundPackage }?.totalTime ?: 0L
+            appUsedMs < appFreeMin * 60_000L
+        } else false
+
         if (isAppCurrentlyLocked &&
             !isOverlayActive &&
-            (!isTemporarilyUnlocked || inUnifiedLockWindow) &&
-            (!isRatioUnlocked || inUnifiedLockWindow)
+            !withinAppFreeAllowance &&
+            (!isTemporarilyUnlocked || hardBlockNow) &&
+            (!isRatioUnlocked || hardBlockNow)
         ) {
+            if (funLimitHit) {
+                DistractionBlockerStore.pauseBackgroundMedia(applicationContext)
+                if (DistractionBlockerStore.load(applicationContext).autoBedtime) {
+                    QuestPhoneAccessibilityService.instance?.maybeTriggerBedtime()
+                }
+            }
             Log.d(TAG, "Lock condition met for: $detectedForegroundPackage (showing lock screen)")
             showLockScreenFor(detectedForegroundPackage)
             return true
@@ -495,6 +532,11 @@ class AppBlockerService : Service() {
     private fun handleHomeScreenDetected(detectedForegroundPackage: String?) {
         // If we came from a locked app that was temporarily unlocked, its timer continues.
         // We only clear the `currentLockedPackage` and `isOverlayActive` flags.
+        lastForegroundPackage?.let { prev ->
+            if (AppBlockerServiceInfo.unlockedApps.containsKey(prev)) {
+                DistractionBlockerStore.markAppLeft(applicationContext, prev)
+            }
+        }
         if (currentLockedPackage != null) {
             Log.d(TAG, "User exited locked app, clearing current lock state flags.")
             currentLockedPackage = null
@@ -733,7 +775,8 @@ class AppBlockerService : Service() {
                 lockedApps.addAll(allApps.map { it.packageName })
                 Log.d("AppBlockerServiceFg", "Turning on FocusMode ${lockedApps.toString()}")
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(applicationContext, "Deep Focus Activated", Toast.LENGTH_LONG).show()
+                    DistractionBlockerStore.pauseBackgroundMedia(applicationContext)
+            Toast.makeText(applicationContext, "Deep Focus Activated", Toast.LENGTH_LONG).show()
                 }
             }
         }

@@ -1,5 +1,6 @@
 package neth.iecal.questphone.app.screens.quest
 
+import android.app.Application
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Done
@@ -31,7 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,18 +46,26 @@ import neth.iecal.questphone.app.screens.etc.SettingsBadge
 import neth.iecal.questphone.app.screens.etc.SettingsEmptyState
 import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
 import neth.iecal.questphone.app.screens.etc.SettingsTopBar
+import neth.iecal.questphone.app.screens.game.rewardUserForQuestCompl
 import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.QuestRepository
+import neth.iecal.questphone.backed.repositories.StatsRepository
+import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.core.rules.UnifiedRulesStore
+import neth.iecal.questphone.core.sync.QuestBlockBridge
 import neth.iecal.questphone.data.CommonQuestInfo
 import neth.iecal.questphone.data.IntegrationId
-import neth.iecal.questphone.data.toAdv
+import neth.iecal.questphone.data.StatsInfo
+import nethical.questphone.core.core.utils.VibrationHelper
 import nethical.questphone.core.core.utils.formatHour
 import nethical.questphone.core.core.utils.getCurrentDate
 import nethical.questphone.data.BaseIntegrationId
 import nethical.questphone.data.json
 import nethical.questphone.data.quest.focus.DeepFocus
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalTime
+import java.util.UUID
 import javax.inject.Inject
 
 enum class QuestSortMode { DEFAULT, CATEGORY, STREAK, TIME_WINDOW, STAT }
@@ -78,18 +88,32 @@ fun CommonQuestInfo.canonicalQuestType(): IntegrationId = when (integration_id) 
     else -> IntegrationId.DAILY
 }
 
+fun CommonQuestInfo.routineStepsList(): List<String> {
+    val arr = runCatching { JSONObject(quest_json).optJSONArray("steps") }.getOrNull() ?: return emptyList()
+    return List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
+}
+
+fun CommonQuestInfo.routineCheckedStepsToday(todayStr: String = getCurrentDate()): Set<Int> {
+    val obj = runCatching { JSONObject(quest_json) }.getOrNull() ?: return emptySet()
+    if (obj.optString("checkedDate") != todayStr) return emptySet()
+    val arr = obj.optJSONArray("checkedSteps") ?: return emptySet()
+    return (0 until arr.length()).map { arr.optInt(it, -1) }.filter { it >= 0 }.toSet()
+}
+
+fun CommonQuestInfo.challengeTargetDays(): Int {
+    val d = runCatching { JSONObject(quest_json).optInt("challengeDays", 21) }.getOrDefault(21)
+    return if (d > 0) d else 21
+}
+
 fun CommonQuestInfo.questTypeDetailTag(): String? {
     val type = canonicalQuestType()
-    val extra = runCatching { JSONObject(quest_json) }.getOrNull()
     return when (type) {
         IntegrationId.ROUTINE -> {
-            val count = extra?.optJSONArray("steps")?.length() ?: 0
-            if (count > 0) "$count steps" else "Checklist"
+            val steps = routineStepsList()
+            val done = routineCheckedStepsToday().size
+            if (steps.isNotEmpty()) "$done/${steps.size} steps" else "Checklist"
         }
-        IntegrationId.CHALLENGE -> {
-            val days = extra?.optInt("challengeDays", 21) ?: 21
-            "${if (days > 0) days else 21}d streak"
-        }
+        IntegrationId.CHALLENGE -> "Day $completionStreak/${challengeTargetDays()}"
         IntegrationId.DEEP_FOCUS -> {
             val mins = runCatching {
                 (json.decodeFromString<DeepFocus>(quest_json).nextFocusDurationInMillis / 60_000L).toInt()
@@ -110,8 +134,11 @@ fun CommonQuestInfo.questTypeDetailTag(): String? {
 
 @HiltViewModel
 class ListAllQuestsViewModel @Inject constructor(
-    private val questRepository: QuestRepository
-) : ViewModel() {
+    application: Application,
+    private val questRepository: QuestRepository,
+    private val userRepository: UserRepository,
+    private val statsRepository: StatsRepository,
+) : AndroidViewModel(application) {
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
@@ -136,9 +163,7 @@ class ListAllQuestsViewModel @Inject constructor(
         }
     }
 
-    fun refresh() {
-        applyFilters()
-    }
+    fun refresh() = applyFilters()
 
     fun onSearchQueryChange(newQuery: String) {
         _searchQuery.value = newQuery
@@ -153,6 +178,67 @@ class ListAllQuestsViewModel @Inject constructor(
     fun setSelectedType(type: IntegrationId?) {
         _selectedType.value = type
         applyFilters()
+    }
+
+    /** Quick-complete Daily, Weekly, Challenge, Routine, or One-time quest inline from the board. */
+    fun quickCompleteQuest(quest: CommonQuestInfo) {
+        val today = getCurrentDate()
+        if (quest.last_completed_on == today) return
+        val ctx = getApplication<Application>()
+        VibrationHelper.vibrate(80)
+        viewModelScope.launch {
+            val autoArchive = runCatching { JSONObject(quest.quest_json).optBoolean("autoArchive", true) }.getOrDefault(true)
+            val updated = quest.copy(
+                last_completed_on = today,
+                completionStreak = quest.completionStreak + 1,
+                is_destroyed = quest.integration_id == BaseIntegrationId.ONE_TIME && autoArchive,
+                synced = false,
+                last_updated = System.currentTimeMillis(),
+            )
+            questRepository.upsertQuest(updated)
+            statsRepository.upsertStats(
+                StatsInfo(
+                    id = UUID.randomUUID().toString(),
+                    quest_id = updated.id,
+                    user_id = userRepository.getUserId()
+                )
+            )
+            rewardUserForQuestCompl(updated)
+            if (updated.integration_id == BaseIntegrationId.ROUTINE) {
+                UnifiedRulesStore.markRoutineDoneDate(ctx, today)
+            }
+            QuestBlockBridge.broadcastCompletion(ctx, updated.integration_id.name.lowercase(), updated.title)
+        }
+    }
+
+    /** Toggle an individual Routine step inline with persistence; auto-completes when all steps ticked. */
+    fun toggleRoutineStepInline(quest: CommonQuestInfo, stepIndex: Int) {
+        val today = getCurrentDate()
+        if (quest.last_completed_on == today) return
+        val steps = quest.routineStepsList()
+        if (stepIndex !in steps.indices) return
+        val current = quest.routineCheckedStepsToday(today)
+        val next = if (stepIndex in current) current - stepIndex else current + stepIndex
+        VibrationHelper.vibrate(40)
+
+        viewModelScope.launch {
+            val obj = runCatching {
+                if (quest.quest_json.isNotBlank()) JSONObject(quest.quest_json) else JSONObject()
+            }.getOrDefault(JSONObject())
+            val arr = JSONArray()
+            next.sorted().forEach { arr.put(it) }
+            obj.put("checkedSteps", arr)
+            obj.put("checkedDate", today)
+
+            val updated = quest.copy(
+                quest_json = obj.toString(),
+                last_updated = System.currentTimeMillis(),
+            )
+            questRepository.updateQuest(updated)
+            if (next.size >= steps.size && steps.isNotEmpty()) {
+                quickCompleteQuest(updated)
+            }
+        }
     }
 
     private fun applyFilters() {
@@ -282,7 +368,6 @@ fun ListAllQuests(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
         ) {
-            // Search bar
             item(key = "search_bar") {
                 OutlinedTextField(
                     value = searchQuery,
@@ -302,7 +387,6 @@ fun ListAllQuests(
                 )
             }
 
-            // 6-Type Filter Strip (QuestBlock-style)
             item(key = "type_filter_strip") {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -345,16 +429,16 @@ fun ListAllQuests(
                     )
                 }
             } else if (selectedType != null || sortMode != QuestSortMode.DEFAULT) {
-                // Flat filtered/sorted list
                 items(questList, key = { it.id }) { quest ->
                     QuestListCard(
                         quest = quest,
                         todayStr = todayStr,
-                        onClick = { navHostController.navigate("${RootRoute.ViewQuest.route}${quest.id}") }
+                        onClick = { navHostController.navigate("${RootRoute.ViewQuest.route}${quest.id}") },
+                        onQuickComplete = { viewModel.quickCompleteQuest(quest) },
+                        onToggleStep = { idx -> viewModel.toggleRoutineStepInline(quest, idx) },
                     )
                 }
             } else {
-                // Grouped by all 6 Quest Types (matching QuestBlock's QuestsScreen)
                 CANONICAL_QUEST_TYPES.forEach { type ->
                     val group = questList.filter { it.canonicalQuestType() == type }
                     if (group.isNotEmpty()) {
@@ -371,7 +455,9 @@ fun ListAllQuests(
                             QuestListCard(
                                 quest = quest,
                                 todayStr = todayStr,
-                                onClick = { navHostController.navigate("${RootRoute.ViewQuest.route}${quest.id}") }
+                                onClick = { navHostController.navigate("${RootRoute.ViewQuest.route}${quest.id}") },
+                                onQuickComplete = { viewModel.quickCompleteQuest(quest) },
+                                onToggleStep = { idx -> viewModel.toggleRoutineStepInline(quest, idx) },
                             )
                         }
                     }
@@ -496,13 +582,17 @@ private fun QuestTypeGroupHeader(
 fun QuestListCard(
     quest: CommonQuestInfo,
     todayStr: String = getCurrentDate(),
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onQuickComplete: (() -> Unit)? = null,
+    onToggleStep: ((Int) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = quest.canonicalQuestType()
-    val detailTag = remember(quest.id, quest.quest_json, quest.selected_days, quest.integration_id) {
+    val detailTag = remember(quest.id, quest.quest_json, quest.selected_days, quest.integration_id, quest.completionStreak) {
         quest.questTypeDetailTag()
     }
+    val routineSteps = remember(quest.id, quest.quest_json) { quest.routineStepsList() }
+    val checkedToday = remember(quest.id, quest.quest_json, todayStr) { quest.routineCheckedStepsToday(todayStr) }
     val overdue = isQuestOverdue(quest)
     val doneToday = quest.last_completed_on == todayStr
 
@@ -569,15 +659,100 @@ fun QuestListCard(
                 }
             }
 
+            SettingsBadge(text = "+${quest.reward} GC", color = colors.primary)
+
+            // Inline quick-check button for non-Focus quests (Focus launches Pomodoro via tap)
             if (doneToday) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = "Done",
                     tint = Color(0xFF4CAF50),
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(26.dp)
                 )
-            } else {
-                SettingsBadge(text = "+${quest.reward} GC", color = colors.primary)
+            } else if (type != IntegrationId.DEEP_FOCUS && (type != IntegrationId.ROUTINE || routineSteps.isEmpty()) && onQuickComplete != null) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, colors.primary, CircleShape)
+                        .background(colors.primary.copy(alpha = 0.10f))
+                        .clickable { onQuickComplete() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Complete quest",
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        // Inline Challenge Progress Bar
+        if (type == IntegrationId.CHALLENGE) {
+            val target = quest.challengeTargetDays()
+            val frac = (quest.completionStreak.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+            LinearProgressIndicator(
+                progress = { frac },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape),
+                color = colors.primary,
+                trackColor = colors.surfaceVariant
+            )
+        }
+
+        // Inline Routine Step Checklist (check off directly from the Quest Board!)
+        if (type == IntegrationId.ROUTINE && routineSteps.isNotEmpty() && !doneToday) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surfaceVariant.copy(alpha = 0.35f))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                routineSteps.forEachIndexed { idx, step ->
+                    val stepDone = idx in checkedToday
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onToggleStep?.invoke(idx) }
+                            .padding(vertical = 3.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (stepDone) colors.primary else Color.Transparent)
+                                .border(1.5.dp, if (stepDone) colors.primary else colors.outline, RoundedCornerShape(5.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (stepDone) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = colors.onPrimary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = step,
+                            fontSize = 12.sp,
+                            color = if (stepDone) colors.onSurfaceVariant else colors.onSurface,
+                            textDecoration = if (stepDone) TextDecoration.LineThrough else TextDecoration.None,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
 

@@ -6,12 +6,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -19,7 +21,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.launch
 import neth.iecal.questphone.app.screens.components.TopBarActions
 import neth.iecal.questphone.app.screens.etc.SettingsBadge
 import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
@@ -39,6 +43,7 @@ import nethical.questphone.core.core.utils.getCurrentDate
 import nethical.questphone.data.BaseIntegrationId
 import nethical.questphone.data.game.InventoryItem
 import nethical.questphone.data.xpToRewardForQuest
+import org.json.JSONArray
 import org.json.JSONObject
 import javax.inject.Inject
 
@@ -48,7 +53,39 @@ class SwiftMarkQuestViewVModel @Inject constructor(
     userRepository: UserRepository,
     statsRepository: StatsRepository,
     application: Application
-) : ViewQuestVM(questRepository, userRepository, statsRepository, application)
+) : ViewQuestVM(questRepository, userRepository, statsRepository, application) {
+
+    fun persistRoutineCheckedSteps(quest: CommonQuestInfo, checked: Set<Int>) {
+        val today = getCurrentDate()
+        val obj = runCatching {
+            if (quest.quest_json.isNotBlank()) JSONObject(quest.quest_json) else JSONObject()
+        }.getOrDefault(JSONObject())
+        val arr = JSONArray()
+        checked.sorted().forEach { arr.put(it) }
+        obj.put("checkedSteps", arr)
+        obj.put("checkedDate", today)
+        quest.quest_json = obj.toString()
+        quest.last_updated = System.currentTimeMillis()
+        viewModelScope.launch {
+            questRepository.updateQuest(quest)
+        }
+    }
+
+    fun completeTypedQuest(quest: CommonQuestInfo, autoArchiveOneTime: Boolean) {
+        if (quest.integration_id == BaseIntegrationId.CHALLENGE ||
+            quest.integration_id == BaseIntegrationId.DAILY ||
+            quest.integration_id == BaseIntegrationId.WEEKLY ||
+            quest.integration_id == BaseIntegrationId.ROUTINE
+        ) {
+            quest.completionStreak = quest.completionStreak + 1
+        }
+        if (quest.integration_id == BaseIntegrationId.ONE_TIME && autoArchiveOneTime) {
+            quest.is_destroyed = true
+        }
+        commonQuestInfo = quest
+        saveMarkedQuestToDb()
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +100,7 @@ fun SwiftMarkQuestView(
     val coins by viewModel.coins.collectAsState()
     val scrollState = rememberScrollState()
     val hideStartQuestBtn = isQuestComplete || !isInTimeRange
+    val todayStr = remember { getCurrentDate() }
 
     val typedMeta = remember(commonQuestInfo.quest_json) {
         runCatching { JSONObject(commonQuestInfo.quest_json) }.getOrNull()
@@ -72,7 +110,16 @@ fun SwiftMarkQuestView(
         if (arr != null) List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() } else emptyList()
     }
     val challengeDays = remember(typedMeta) { typedMeta?.optInt("challengeDays", 0) ?: 0 }
-    var checkedSteps by remember(commonQuestInfo.id) { mutableStateOf(setOf<Int>()) }
+    val autoArchiveOneTime = remember(typedMeta) { typedMeta?.optBoolean("autoArchive", true) ?: true }
+
+    val initialChecked = remember(commonQuestInfo.id, typedMeta, todayStr) {
+        if (typedMeta?.optString("checkedDate") == todayStr) {
+            val arr = typedMeta.optJSONArray("checkedSteps")
+            if (arr != null) (0 until arr.length()).map { arr.optInt(it, -1) }.filter { it >= 0 }.toSet()
+            else emptySet()
+        } else emptySet()
+    }
+    var checkedSteps by remember(commonQuestInfo.id) { mutableStateOf(initialChecked) }
     val allRoutineStepsChecked = routineSteps.isEmpty() || checkedSteps.size >= routineSteps.size
 
     val typeBadgeLabel = when (commonQuestInfo.integration_id) {
@@ -129,7 +176,12 @@ fun SwiftMarkQuestView(
                         enabled = allRoutineStepsChecked,
                         onClick = {
                             VibrationHelper.vibrate(100)
-                            viewModel.saveMarkedQuestToDb()
+                            if (routineSteps.isNotEmpty()) {
+                                val allIdx = routineSteps.indices.toSet()
+                                checkedSteps = allIdx
+                                viewModel.persistRoutineCheckedSteps(commonQuestInfo, allIdx)
+                            }
+                            viewModel.completeTypedQuest(commonQuestInfo, autoArchiveOneTime)
                             val qTypeName = commonQuestInfo.integration_id.name.lowercase()
                             if (commonQuestInfo.integration_id == BaseIntegrationId.ROUTINE) {
                                 UnifiedRulesStore.markRoutineDoneDate(ctx, getCurrentDate())
@@ -201,6 +253,53 @@ fun SwiftMarkQuestView(
                 }
             }
 
+            // Challenge Day Progress Card
+            if (commonQuestInfo.integration_id == BaseIntegrationId.CHALLENGE) {
+                val target = if (challengeDays > 0) challengeDays else 21
+                val currentDay = commonQuestInfo.completionStreak.coerceAtLeast(if (isQuestComplete) 1 else 0)
+                val frac = (currentDay.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+                SettingsSectionHeader("Challenge Progress")
+                SettingsSectionCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Day $currentDay of $target",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface
+                        )
+                        Text(
+                            text = "${(frac * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.primary
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { frac },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(CircleShape),
+                        color = cs.primary,
+                        trackColor = cs.surfaceVariant
+                    )
+                    Text(
+                        text = if (currentDay >= target) {
+                            "Challenge milestone reached! Keep going to extend your streak."
+                        } else {
+                            "${target - currentDay} day(s) remaining to conquer this challenge."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Persistent Routine Checklist
             if (routineSteps.isNotEmpty()) {
                 SettingsSectionHeader("Routine Checklist (${checkedSteps.size}/${routineSteps.size})")
                 SettingsSectionCard {
@@ -211,7 +310,9 @@ fun SwiftMarkQuestView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(enabled = !isQuestComplete) {
-                                        checkedSteps = if (idx in checkedSteps) checkedSteps - idx else checkedSteps + idx
+                                        val next = if (idx in checkedSteps) checkedSteps - idx else checkedSteps + idx
+                                        checkedSteps = next
+                                        viewModel.persistRoutineCheckedSteps(commonQuestInfo, next)
                                     }
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -219,7 +320,9 @@ fun SwiftMarkQuestView(
                                 Checkbox(
                                     checked = done,
                                     onCheckedChange = if (isQuestComplete) null else { checked ->
-                                        checkedSteps = if (checked) checkedSteps + idx else checkedSteps - idx
+                                        val next = if (checked) checkedSteps + idx else checkedSteps - idx
+                                        checkedSteps = next
+                                        viewModel.persistRoutineCheckedSteps(commonQuestInfo, next)
                                     }
                                 )
                                 Text(

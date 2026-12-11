@@ -350,6 +350,9 @@ class MainActivity : ComponentActivity() {
                         composable(RootRoute.WifiSync.route) {
                             WifiSyncScreen(navController)
                         }
+                        composable(RootRoute.DistractionBlocker.route) {
+                            neth.iecal.questphone.app.screens.etc.DistractionBlockerScreen(navController)
+                        }
                         composable(RootRoute.SyncHub.route) {
                             SyncHubScreen(navController)
                         }

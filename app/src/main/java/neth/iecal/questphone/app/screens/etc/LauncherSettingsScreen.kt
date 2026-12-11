@@ -885,6 +885,15 @@ fun LauncherSettingsScreen(
                                     else -> "Coins, 6-type quests, unified hardness & force-kill sync"
                                 }
                                 SettingsNavRow(
+                                    icon = Icons.Rounded.Shield,
+                                    title = "Distraction Blocker",
+                                    subtitle = "Fun limit, Shorts/Reels, Website blocker, YT Study Gate & Anti-Tamper",
+                                    badge = if (neth.iecal.questphone.core.blocker.QuestPhoneAccessibilityService.isRunning()) "Live" else null,
+                                    onClick = { navigateSafe(RootRoute.DistractionBlocker.route) }
+                                )
+                            }
+                            if (matches(SettingsCategory.SYNC, "sync", "questblock", "mirror", "hub")) {
+                                SettingsNavRow(
                                     icon = Icons.Rounded.Sync,
                                     title = "Ecosystem Sync Hub",
                                     subtitle = qbSubtitle,
