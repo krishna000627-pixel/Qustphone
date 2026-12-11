@@ -229,7 +229,7 @@ fun SelectFromTemplates(
 
                         // Results count
                         Text(
-                            text = "${filteredTemplates.size} templates found. These are contributed by the community and are not created or endorsed by QuestPhone.",
+                            text = "${filteredTemplates.size} templates available (32 built-in offline templates matched with QuestBlock + community).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center

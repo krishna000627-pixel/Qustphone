@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import neth.iecal.questphone.backed.fetchUrlContent
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.data.BuiltInQuestTemplates
 import neth.iecal.questphone.data.CommonQuestInfo
 import neth.iecal.questphone.data.Template
 import neth.iecal.questphone.data.TemplateContent
@@ -32,7 +33,7 @@ class TemplatesViewModel @Inject constructor(
     userRepository: UserRepository
 ) : ViewModel() {
 
-    private val _template = MutableStateFlow<List<Template>>(emptyList())
+    private val _template = MutableStateFlow<List<Template>>(BuiltInQuestTemplates.templates)
     val template: StateFlow<List<Template>> = _template.asStateFlow()
 
     val isAnonymous = userRepository.userInfo.isAnonymous
@@ -45,7 +46,7 @@ class TemplatesViewModel @Inject constructor(
     private val _selectedCategory = MutableStateFlow<String?>(null)
     val selectedCategory: StateFlow<String?> = _selectedCategory.asStateFlow()
 
-    private val _isLoading = MutableStateFlow(true)
+    private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     private val _showLoginDialog = MutableStateFlow(false)
@@ -79,7 +80,7 @@ class TemplatesViewModel @Inject constructor(
             val matchesCategory = category == null || activity.category == category
 
             matchesSearch && matchesCategory
-        }.sortedBy{it.isFeatured}
+        }.sortedByDescending { it.isFeatured == true }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -94,10 +95,17 @@ class TemplatesViewModel @Inject constructor(
 
     fun loadTemplates() {
         viewModelScope.launch {
-            val response =
-                fetchUrlContent("https://raw.githubusercontent.com/QuestPhone/quest-templates/refs/heads/main/all.json")
-            _template.value = parseActivitiesJson(response ?: "")
+            val builtIn = BuiltInQuestTemplates.templates
+            _template.value = builtIn
             _isLoading.value = false
+            val response = runCatching {
+                fetchUrlContent("https://raw.githubusercontent.com/QuestPhone/quest-templates/refs/heads/main/all.json")
+            }.getOrNull()
+            val remote = parseActivitiesJson(response ?: "")
+            if (remote.isNotEmpty()) {
+                val existingIds = builtIn.map { it.id }.toSet()
+                _template.value = builtIn + remote.filterNot { it.id in existingIds }
+            }
         }
     }
     fun setVariable(key: String, value: String){
@@ -132,6 +140,20 @@ class TemplatesViewModel @Inject constructor(
         selectedTemplate = template
         selectedTemplateContent.value = null
         variableValues.value = mutableMapOf()
+        val localContent = BuiltInQuestTemplates.getContent(template.id)
+        if (localContent != null) {
+            selectedTemplateContent.value = localContent
+            val overrides = BuiltInQuestTemplates.defaultVariableOverrides(template.id)
+            VariableName.entries.forEach {
+                localContent.variableTypes.add(convertToTemplate(it))
+                if (localContent.content.contains("#{${it.name}}")) {
+                    localContent.questExtraVariableDeclaration.add(it)
+                }
+                setVariable(it.name, overrides[it.name] ?: it.default)
+            }
+            _isLoading.value = false
+            return
+        }
         viewModelScope.launch {
             _isLoading.value = true
             val response =

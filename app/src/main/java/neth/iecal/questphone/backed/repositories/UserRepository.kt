@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import neth.iecal.questphone.app.screens.game.CoinTransactionLogger
+import neth.iecal.questphone.core.sync.QuestBlockBridge
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.ExperimentalTime
@@ -191,6 +192,7 @@ class UserRepository @Inject constructor(
         coinsState.value += amount
         saveUserInfo()
         CoinTransactionLogger.record(context, amount, "Loan: borrowed $amount GC")
+        QuestBlockBridge.broadcastCoinDelta(context, amount, "Loan borrowed", userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
     }
 
     fun repayLoan(amount: Int): Boolean {
@@ -212,6 +214,7 @@ class UserRepository @Inject constructor(
         }
         saveUserInfo()
         CoinTransactionLogger.record(context, -toRepay, "Loan repayment: $toRepay GC")
+        QuestBlockBridge.broadcastCoinDelta(context, -toRepay, "Loan repayment", userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
         return true
     }
 
@@ -278,6 +281,7 @@ class UserRepository @Inject constructor(
         if (userInfo.tradingTransactions.size > 100) userInfo.tradingTransactions.removeLast()
         saveUserInfo()
         CoinTransactionLogger.record(context, -totalCost, "Buy $quantity x $symbol @ $pricePerUnit GC")
+        QuestBlockBridge.broadcastCoinDelta(context, -totalCost, "Buy $symbol", userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
         return true
     }
 
@@ -293,6 +297,7 @@ class UserRepository @Inject constructor(
         coinsState.value -= amount
         CoinTransactionLogger.record(context, -amount, reason)
         saveUserInfo()
+        QuestBlockBridge.broadcastCoinDelta(context, -amount, reason.ifBlank { "Coins deducted" }, userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
     }
 
     fun sellStock(symbol: String, quantity: Float, pricePerUnit: Float): Boolean {
@@ -312,6 +317,7 @@ class UserRepository @Inject constructor(
         if (userInfo.tradingTransactions.size > 100) userInfo.tradingTransactions.removeLast()
         saveUserInfo()
         CoinTransactionLogger.record(context, totalGain, "Sell $quantity x $symbol @ $pricePerUnit GC")
+        QuestBlockBridge.broadcastCoinDelta(context, totalGain, "Sell $symbol", userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
         return true
     }
 
@@ -381,6 +387,7 @@ class UserRepository @Inject constructor(
         coinsState.value -= number
         saveUserInfo()
         CoinTransactionLogger.record(context, -number, reason)
+        QuestBlockBridge.broadcastCoinDelta(context, -number, reason, userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
     }
 
     fun addCoins(addedCoins: Int, reason: String = "Quest reward"): Int {
@@ -399,7 +406,44 @@ class UserRepository @Inject constructor(
         coinsState.value += actualAdded
         saveUserInfo()
         CoinTransactionLogger.record(context, actualAdded, reason)
+        QuestBlockBridge.broadcastCoinDelta(context, actualAdded, reason, userInfo.coins, userInfo.xp, userInfo.streak.currentStreak)
         return actualAdded
+    }
+
+    /** Applies a coin delta received from QuestBlock (bypasses daily cap and never echoes back). */
+    fun applyExternalCoinDelta(delta: Int, reason: String): Int {
+        val next = (userInfo.coins + delta).coerceAtLeast(0)
+        val applied = next - userInfo.coins
+        if (applied != 0) {
+            QuestBlockBridge.isApplyingExternal = true
+            try {
+                userInfo.coins = next
+                coinsState.value = next
+                saveUserInfo()
+                CoinTransactionLogger.record(context, applied, reason)
+            } finally {
+                QuestBlockBridge.isApplyingExternal = false
+            }
+        }
+        return userInfo.coins
+    }
+
+    /** Aligns QuestPhone's exact coin balance to QuestBlock without echoing back. */
+    fun reconcileExternalCoins(targetCoins: Int, reason: String): Int {
+        val clamped = targetCoins.coerceAtLeast(0)
+        val delta = clamped - userInfo.coins
+        if (delta != 0) {
+            QuestBlockBridge.isApplyingExternal = true
+            try {
+                userInfo.coins = clamped
+                coinsState.value = clamped
+                saveUserInfo()
+                CoinTransactionLogger.record(context, delta, reason)
+            } finally {
+                QuestBlockBridge.isApplyingExternal = false
+            }
+        }
+        return userInfo.coins
     }
 
     /**

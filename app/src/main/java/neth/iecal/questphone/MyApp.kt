@@ -36,6 +36,16 @@ class MyApp : Application(), Configuration.Provider {
             try {
                 SyncTrigger.init(this, userRepository, questRepository)
             } catch (_: Exception) {}
+            try {
+                val u = userRepository.userInfo
+                neth.iecal.questphone.core.sync.QuestBlockBridge.requestSync(
+                    ctx = this,
+                    coins = u.coins,
+                    xp = u.xp,
+                    streak = u.streak.currentStreak,
+                    activeQuests = 0,
+                )
+            } catch (_: Exception) {}
         }, 1500L)
     }
 }

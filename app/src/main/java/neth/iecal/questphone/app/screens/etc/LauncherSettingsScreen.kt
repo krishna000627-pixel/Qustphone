@@ -49,11 +49,15 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import androidx.navigation.NavController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.app.theme.LocalCustomTheme
+import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.core.sync.QuestBlockBridge
 import neth.iecal.questphone.core.focus.*
 import neth.iecal.questphone.core.services.LockScreenService
 import neth.iecal.questphone.core.sync.SyncState
@@ -67,8 +71,40 @@ import javax.inject.Inject
 
 @HiltViewModel
 class LauncherSettingsViewModel @Inject constructor(
-    val userRepository: UserRepository
+    val userRepository: UserRepository,
+    val questRepository: QuestRepository,
 ) : ViewModel() {
+    fun syncWithQuestBlock(context: Context) {
+        viewModelScope.launch {
+            val u = userRepository.userInfo
+            val count = questRepository.getAllQuestsAsList().count { !it.is_destroyed }
+            QuestBlockBridge.requestSync(context, u.coins, u.xp, u.streak.currentStreak, count)
+        }
+    }
+
+    fun pushBalanceToQuestBlock(context: Context) {
+        viewModelScope.launch {
+            val u = userRepository.userInfo
+            val count = questRepository.getAllQuestsAsList().count { !it.is_destroyed }
+            QuestBlockBridge.pushBalanceReconcile(context, u.coins, u.xp, u.streak.currentStreak, count)
+        }
+    }
+
+    fun pullBalanceFromQuestBlock(context: Context): Boolean {
+        val snap = QuestBlockBridge.refreshStatus(context)
+        if (snap.peerCoins < 0) return false
+        userRepository.reconcileExternalCoins(snap.peerCoins, "Pulled balance from QuestBlock")
+        return true
+    }
+
+    fun pushQuestsToQuestBlock(context: Context, onSent: (Int) -> Unit) {
+        viewModelScope.launch {
+            val u = userRepository.userInfo
+            val list = questRepository.getAllQuestsAsList().filter { !it.is_destroyed }
+            QuestBlockBridge.pushQuests(context, list, u.coins, u.xp, u.streak.currentStreak)
+            onSent(list.size)
+        }
+    }
     fun getHiddenPackages(): Set<String> = userRepository.getHiddenPackages()
     fun unhidePackage(pkg: String) {
         userRepository.unhidePackage(pkg)
@@ -836,7 +872,135 @@ fun LauncherSettingsScreen(
                 // 5. SYNC, BACKUP & PLUGINS
                 if (showSync) {
                     item {
+                        var qbSyncExpanded by remember { mutableStateOf(true) }
+                        var qbCoinSync by remember { mutableStateOf(QuestBlockBridge.isCoinSyncEnabled(context)) }
+                        var qbQuestSync by remember { mutableStateOf(QuestBlockBridge.isQuestSyncEnabled(context)) }
+                        val qbStatus by QuestBlockBridge.status.collectAsState()
+                        val qpCoins by settingsVm.userRepository.coinsState.collectAsState()
+                        LaunchedEffect(Unit) {
+                            QuestBlockBridge.refreshStatus(context)
+                            settingsVm.syncWithQuestBlock(context)
+                        }
                         SettingsGroupCard(title = "SYNC, BACKUP & PLUGINS") {
+                            if (matches(SettingsCategory.SYNC, "questblock", "coin", "sync", "bridge")) {
+                                val qbSubtitle = when {
+                                    !qbStatus.peerInstalled -> "QuestBlock not installed"
+                                    qbStatus.peerCoins >= 0 -> {
+                                        val diff = qpCoins - qbStatus.peerCoins
+                                        "QuestPhone: $qpCoins GC | QuestBlock: ${qbStatus.peerCoins} GC" +
+                                            if (diff == 0) " (Matched)" else " (Diff ${if (diff > 0) "+$diff" else "$diff"})"
+                                    }
+                                    else -> "Installed · Tap Sync Now to connect"
+                                }
+                                SettingsExpandRow(
+                                    icon = Icons.Rounded.Sync,
+                                    title = "QuestBlock Link",
+                                    subtitle = qbSubtitle,
+                                    expanded = qbSyncExpanded,
+                                    onToggle = { qbSyncExpanded = !qbSyncExpanded }
+                                )
+                                AnimatedVisibility(visible = qbSyncExpanded) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                                    ) {
+                                        val statusText = buildString {
+                                            append(
+                                                if (!qbStatus.peerInstalled) "QuestBlock app not found"
+                                                else if (qbStatus.peerLastSeenAt > 0L) "Connected"
+                                                else "Ready to sync"
+                                            )
+                                            if (qbStatus.peerLastSeenAt > 0L) {
+                                                append(if (qbStatus.peerYielded) " · Blocker paused (QuestPhone Home)" else " · Blocker active")
+                                            }
+                                            if (qbStatus.pendingCount > 0) append(" · ${qbStatus.pendingCount} pending")
+                                        }
+                                        Text(
+                                            text = statusText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (qbStatus.peerInstalled && qbStatus.peerLastSeenAt > 0L) Color(0xFF4CAF50) else scheme.onSurface.copy(alpha = 0.75f)
+                                        )
+                                        if (qbStatus.lastSummary.isNotBlank()) {
+                                            Text(qbStatus.lastSummary, fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Guaranteed Coin Sync", fontSize = 13.sp, color = scheme.onSurface)
+                                                Text("Durable outbox + ACK dedup keeps coins matched", fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
+                                            }
+                                            Switch(
+                                                checked = qbCoinSync,
+                                                onCheckedChange = {
+                                                    qbCoinSync = it
+                                                    QuestBlockBridge.setCoinSyncEnabled(context, it)
+                                                }
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Cross-app Quest Sync", fontSize = 13.sp, color = scheme.onSurface)
+                                                Text("Push and import active quests between both apps", fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
+                                            }
+                                            Switch(
+                                                checked = qbQuestSync,
+                                                onCheckedChange = {
+                                                    qbQuestSync = it
+                                                    QuestBlockBridge.setQuestSyncEnabled(context, it)
+                                                }
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    settingsVm.syncWithQuestBlock(context)
+                                                    android.widget.Toast.makeText(context, "Sync request sent to QuestBlock", android.widget.Toast.LENGTH_SHORT).show()
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Sync Now") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    settingsVm.pushQuestsToQuestBlock(context) { n ->
+                                                        android.widget.Toast.makeText(context, "Sent $n quest(s) to QuestBlock", android.widget.Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Push Quests") }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    settingsVm.pushBalanceToQuestBlock(context)
+                                                    android.widget.Toast.makeText(context, "Pushed balance to QuestBlock", android.widget.Toast.LENGTH_SHORT).show()
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Push Coins") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val ok = settingsVm.pullBalanceFromQuestBlock(context)
+                                                    val msg = if (ok) "Matched coins to QuestBlock" else "Tap Sync Now first to read QuestBlock balance"
+                                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Pull Coins") }
+                                        }
+                                    }
+                                }
+                            }
                             if (matches(SettingsCategory.SYNC, "backup", "restore", "export")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.Backup,

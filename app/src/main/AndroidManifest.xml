@@ -181,6 +181,20 @@
 
 
         <receiver
+            android:name=".core.sync.QuestBlockSyncReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="neth.iecal.questphone.ACTION_SYNC_EVENTS" />
+                <action android:name="neth.iecal.questphone.ACTION_COIN_DELTA" />
+                <action android:name="neth.iecal.questphone.ACTION_SYNC_ACK" />
+                <action android:name="neth.iecal.questphone.ACTION_REQUEST_STATUS" />
+                <action android:name="neth.iecal.questphone.ACTION_BALANCE_RECONCILE" />
+                <action android:name="neth.iecal.questphone.ACTION_QUEST_SYNC" />
+                <action android:name="com.krishna.questblock.ACTION_STATUS_REPLY" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".core.utils.receiver.NewDayReceiver"
             android:exported="true">
             <intent-filter>
