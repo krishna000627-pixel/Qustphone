@@ -69,6 +69,9 @@ class AppTimeLimitViewModel @Inject constructor(
     fun setLimit(context: Context, packageName: String, minutes: Int) {
         context.getSharedPreferences(LIMITS_PREFS, Context.MODE_PRIVATE)
             .edit().putInt(packageName, minutes).apply()
+        neth.iecal.questphone.core.blocker.DistractionBlockerStore.setAppFreeLimitMin(context, packageName, minutes)
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.recordBlockedUpdated(context)
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(context)
         _appUsage.value = _appUsage.value.map {
             if (it.packageName == packageName) it.copy(limitMinutes = minutes) else it
         }

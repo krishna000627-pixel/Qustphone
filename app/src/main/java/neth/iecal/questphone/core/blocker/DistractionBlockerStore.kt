@@ -345,4 +345,51 @@ object DistractionBlockerStore {
             }
         }
     }
+
+    fun getAllAppFreeLimits(ctx: Context): Map<String, Int> {
+        val raw = sp(ctx).getString(KEY_APP_FREE_LIMITS, null).orEmpty()
+        val obj = runCatching { if (raw.isNotBlank()) JSONObject(raw) else JSONObject() }.getOrDefault(JSONObject())
+        val map = mutableMapOf<String, Int>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = obj.optInt(k, 0)
+            if (v > 0) map[k] = v
+        }
+        return map
+    }
+
+    fun applySyncedLimits(
+        ctx: Context,
+        funLimitMin: Int,
+        examMode: Boolean,
+        quietEnabled: Boolean,
+        quietStartHour: Int,
+        quietEndHour: Int,
+        studyHoursEnabled: Boolean,
+        studyStartHour: Int,
+        studyEndHour: Int,
+        blockShortsReels: Boolean,
+        pauseMediaAtLimit: Boolean,
+        autoBedtime: Boolean,
+        blockedSites: Set<String>,
+    ) {
+        val existingSites = load(ctx).blockedSites
+        val mergedSites = (existingSites + blockedSites).map { normalizeDomain(it) }.filter { it.isNotBlank() }.toSet()
+        sp(ctx).edit()
+            .putInt(KEY_FUN_LIMIT_MIN, funLimitMin.coerceAtLeast(0))
+            .putBoolean(KEY_EXAM_MODE, examMode)
+            .putBoolean(KEY_QUIET_ENABLED, quietEnabled)
+            .putInt(KEY_QUIET_START, quietStartHour.coerceIn(0, 23))
+            .putInt(KEY_QUIET_END, quietEndHour.coerceIn(0, 23))
+            .putBoolean(KEY_STUDY_HOURS_ENABLED, studyHoursEnabled)
+            .putInt(KEY_STUDY_START, studyStartHour.coerceIn(0, 23))
+            .putInt(KEY_STUDY_END, studyEndHour.coerceIn(0, 23))
+            .putBoolean(KEY_BLOCK_SHORTS, blockShortsReels)
+            .putBoolean(KEY_PAUSE_MEDIA, pauseMediaAtLimit)
+            .putBoolean(KEY_AUTO_BEDTIME, autoBedtime)
+            .putStringSet(KEY_BLOCKED_SITES, mergedSites)
+            .apply()
+    }
+
 }

@@ -58,6 +58,7 @@ object AutoMirrorEngine {
     private const val META_PREFS = "qp_mirror_meta"
     private const val KEY_COINS_TS = "coins_updated_at"
     private const val KEY_BLOCKED_TS = "blocked_updated_at"
+    private const val KEY_LIMITS_TS = "blocker_limits_updated_at"
     private const val KEY_FOCUS_TS = "focus_updated_at"
     private const val KEY_QUEST_TS_MAP = "quest_updated_map"
     private const val KEY_TOMBSTONES = "quest_tombstones_map"
@@ -144,6 +145,12 @@ object AutoMirrorEngine {
     }
 
     fun blockedUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_BLOCKED_TS, 0L)
+
+    fun recordBlockerLimitsUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
+        meta(ctx).edit().putLong(KEY_LIMITS_TS, ts).apply()
+    }
+
+    fun blockerLimitsUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_LIMITS_TS, 0L)
 
     fun recordFocusUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
         meta(ctx).edit().putLong(KEY_FOCUS_TS, ts).apply()
@@ -384,9 +391,37 @@ object AutoMirrorEngine {
                 put("updatedAt", focusUpdatedAt(ctx))
             })
             put("quests", questsArr)
+            val limitsObj = JSONObject()
+            val appLimitPrefs = ctx.getSharedPreferences("app_time_limits", Context.MODE_PRIVATE)
+            appLimitPrefs.all.forEach { (k, v) ->
+                val mins = (v as? Int) ?: 0
+                if (mins > 0) limitsObj.put(k, mins)
+            }
+            neth.iecal.questphone.core.blocker.DistractionBlockerStore.getAllAppFreeLimits(ctx).forEach { (k, v) ->
+                if (v > 0) limitsObj.put(k, v)
+            }
+            val blockerCfg = neth.iecal.questphone.core.blocker.DistractionBlockerStore.load(ctx)
+            val sitesArr = JSONArray()
+            blockerCfg.blockedSites.forEach { sitesArr.put(it) }
             put("blockedApps", JSONObject().apply {
                 put("packages", blockedArr)
+                put("limits", limitsObj)
                 put("updatedAt", blockedUpdatedAt(ctx))
+            })
+            put("blockerLimits", JSONObject().apply {
+                put("funLimitMin", blockerCfg.funLimitMin)
+                put("examMode", blockerCfg.examMode)
+                put("quietEnabled", blockerCfg.quietEnabled)
+                put("quietStartHour", blockerCfg.quietStartHour)
+                put("quietEndHour", blockerCfg.quietEndHour)
+                put("studyHoursEnabled", blockerCfg.studyHoursEnabled)
+                put("studyStartHour", blockerCfg.studyStartHour)
+                put("studyEndHour", blockerCfg.studyEndHour)
+                put("blockShortsReels", blockerCfg.blockShortsReels)
+                put("pauseMediaAtLimit", blockerCfg.pauseMediaAtLimit)
+                put("autoBedtime", blockerCfg.autoBedtime)
+                put("blockedSites", sitesArr)
+                put("updatedAt", blockerLimitsUpdatedAt(ctx))
             })
             put("yielded", QuestBlockBridge.shouldYieldToQuestBlock(ctx, forceRefresh = true))
             put("defaultLauncher", QuestBlockBridge.defaultLauncherPackage(ctx, forceRefresh = true))
@@ -652,6 +687,55 @@ object AutoMirrorEngine {
                         recordBlockedUpdated(ctx, remoteBlockedTs)
                         changes++
                     }
+                    b.optJSONObject("limits")?.let { limObj ->
+                        val appLimitPrefs = ctx.getSharedPreferences("app_time_limits", Context.MODE_PRIVATE).edit()
+                        val keys = limObj.keys()
+                        var limCount = 0
+                        while (keys.hasNext()) {
+                            val pkg = keys.next()
+                            val mins = limObj.optInt(pkg, 0).coerceAtLeast(0)
+                            appLimitPrefs.putInt(pkg, mins)
+                            neth.iecal.questphone.core.blocker.DistractionBlockerStore.setAppFreeLimitMin(ctx, pkg, mins)
+                            limCount++
+                        }
+                        if (limCount > 0) {
+                            appLimitPrefs.apply()
+                            changes++
+                        }
+                    }
+                }
+            }
+
+            // 8b. Fun Limit, Lock Windows, Shorts & Website Blocker LWW merge
+            o.optJSONObject("blockerLimits")?.let { bl ->
+                val remoteLimTs = bl.optLong("updatedAt", 0L)
+                if (remoteLimTs > blockerLimitsUpdatedAt(ctx)) {
+                    val sites = buildSet {
+                        bl.optJSONArray("blockedSites")?.let { sArr ->
+                            for (i in 0 until sArr.length()) {
+                                val d = sArr.optString(i).trim()
+                                if (d.isNotBlank()) add(d)
+                            }
+                        }
+                    }
+                    val curCfg = neth.iecal.questphone.core.blocker.DistractionBlockerStore.load(ctx)
+                    neth.iecal.questphone.core.blocker.DistractionBlockerStore.applySyncedLimits(
+                        ctx = ctx,
+                        funLimitMin = bl.optInt("funLimitMin", curCfg.funLimitMin),
+                        examMode = bl.optBoolean("examMode", curCfg.examMode),
+                        quietEnabled = bl.optBoolean("quietEnabled", curCfg.quietEnabled),
+                        quietStartHour = bl.optInt("quietStartHour", curCfg.quietStartHour),
+                        quietEndHour = bl.optInt("quietEndHour", curCfg.quietEndHour),
+                        studyHoursEnabled = bl.optBoolean("studyHoursEnabled", curCfg.studyHoursEnabled),
+                        studyStartHour = bl.optInt("studyStartHour", curCfg.studyStartHour),
+                        studyEndHour = bl.optInt("studyEndHour", curCfg.studyEndHour),
+                        blockShortsReels = bl.optBoolean("blockShortsReels", curCfg.blockShortsReels),
+                        pauseMediaAtLimit = bl.optBoolean("pauseMediaAtLimit", curCfg.pauseMediaAtLimit),
+                        autoBedtime = bl.optBoolean("autoBedtime", curCfg.autoBedtime),
+                        blockedSites = sites,
+                    )
+                    recordBlockerLimitsUpdated(ctx, remoteLimTs)
+                    changes++
                 }
             }
 

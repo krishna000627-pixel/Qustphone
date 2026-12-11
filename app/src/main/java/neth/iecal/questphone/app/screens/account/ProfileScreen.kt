@@ -503,11 +503,11 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
                         onClick = { navController.navigate(RootRoute.DistractionBlocker.route) { launchSingleTop = true } }
                     )
                     ProfileHubTile(
-                        icon = Icons.Rounded.Sync,
-                        title = "Sync Hub",
-                        subtitle = if (mirrorTelemetry.peerInstalled) "Auto-Mirror Live" else "QuestBlock Link",
+                        icon = Icons.Rounded.Timer,
+                        title = "App Limits",
+                        subtitle = "Per-app daily budgets",
                         modifier = Modifier.weight(1f),
-                        onClick = { navController.navigate(RootRoute.SyncHub.route) { launchSingleTop = true } }
+                        onClick = { navController.navigate(RootRoute.AppTimeLimit.route) { launchSingleTop = true } }
                     )
                 }
                 Row(

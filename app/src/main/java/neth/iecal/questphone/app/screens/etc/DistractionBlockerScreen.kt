@@ -50,9 +50,13 @@ fun DistractionBlockerScreen(navController: NavHostController) {
     var siteInput by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    fun reload() {
+    fun reload(syncPeer: Boolean = false) {
         cfg = DistractionBlockerStore.load(ctx)
         accessibilityOn = QuestPhoneAccessibilityService.isEnabled(ctx)
+        if (syncPeer) {
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.recordBlockerLimitsUpdated(ctx)
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(ctx)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -67,7 +71,7 @@ fun DistractionBlockerScreen(navController: NavHostController) {
 
     fun requireAccessibilityIfEnabling(enabling: Boolean, apply: () -> Unit) {
         apply()
-        reload()
+        reload(syncPeer = true)
         if (enabling && !accessibilityOn) {
             statusMessage = "Turn on QuestPhone in Accessibility Settings to activate this guard."
             QuestPhoneAccessibilityService.openAccessibilitySettings(ctx)
@@ -237,10 +241,20 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                                 accent = shieldAmber,
                                 modifier = Modifier.weight(1f)
                             )
+                            val yieldingToQuestBlock = neth.iecal.questphone.core.sync.QuestBlockBridge.shouldYieldToQuestBlock(ctx)
+                            val windowLabel = when {
+                                yieldingToQuestBlock -> "Off"
+                                inLockWindow -> "Locked"
+                                else -> "Open"
+                            }
                             ShieldMetricTile(
                                 label = "Window",
-                                value = if (inLockWindow) "Locked" else "Open",
-                                accent = if (inLockWindow) cs.error else shieldGreen,
+                                value = windowLabel,
+                                accent = when {
+                                    yieldingToQuestBlock -> cs.onSurfaceVariant
+                                    inLockWindow -> cs.error
+                                    else -> shieldGreen
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -292,7 +306,7 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         val appliedNow = DistractionBlockerStore.setFunLimitMin(ctx, mins)
-                                        reload()
+                                        reload(syncPeer = true)
                                         statusMessage = if (appliedNow) {
                                             if (mins == 0) "Daily Fun Limit turned off." else "Daily Fun Limit set to ${mins}m immediately."
                                         } else {
@@ -329,35 +343,35 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                         title = "Exam Mode",
                         subtitle = "Caps Fun at ${DistractionBlockerStore.EXAM_FUN_LIMIT_MIN}m and locks 08:00–20:00",
                         checked = cfg.examMode,
-                        onCheckedChange = { DistractionBlockerStore.setExamMode(ctx, it); reload() }
+                        onCheckedChange = { DistractionBlockerStore.setExamMode(ctx, it); reload(syncPeer = true) }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "Quiet Hours (${cfg.quietStartHour}:00–${cfg.quietEndHour}:00)",
                         subtitle = "Hard-locks distraction apps during sleep window",
                         checked = cfg.quietEnabled,
-                        onCheckedChange = { DistractionBlockerStore.setQuietHours(ctx, it); reload() }
+                        onCheckedChange = { DistractionBlockerStore.setQuietHours(ctx, it); reload(syncPeer = true) }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "Study Hours (${cfg.studyStartHour}:00–${cfg.studyEndHour}:00)",
                         subtitle = "Blocks fun apps during core study hours",
                         checked = cfg.studyHoursEnabled,
-                        onCheckedChange = { DistractionBlockerStore.setStudyHours(ctx, it); reload() }
+                        onCheckedChange = { DistractionBlockerStore.setStudyHours(ctx, it); reload(syncPeer = true) }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "Unlock Carry-Over",
                         subtitle = "Pause paid coin-unlock timer when you leave the app",
                         checked = cfg.unlockCarryOver,
-                        onCheckedChange = { DistractionBlockerStore.setUnlockCarryOver(ctx, it); reload() }
+                        onCheckedChange = { DistractionBlockerStore.setUnlockCarryOver(ctx, it); reload(syncPeer = true) }
                     )
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
                     BlockerToggleRow(
                         title = "Pause Media at Limit / Focus",
                         subtitle = "Automatically stops background music & video playback",
                         checked = cfg.pauseMediaAtLimit,
-                        onCheckedChange = { DistractionBlockerStore.setPauseMediaAtLimit(ctx, it); reload() }
+                        onCheckedChange = { DistractionBlockerStore.setPauseMediaAtLimit(ctx, it); reload(syncPeer = true) }
                     )
                 }
             }
@@ -503,7 +517,7 @@ fun DistractionBlockerScreen(navController: NavHostController) {
                                     IconButton(
                                         onClick = {
                                             DistractionBlockerStore.removeBlockedSite(ctx, domain)
-                                            reload()
+                                            reload(syncPeer = true)
                                         },
                                         modifier = Modifier.size(28.dp)
                                     ) {
