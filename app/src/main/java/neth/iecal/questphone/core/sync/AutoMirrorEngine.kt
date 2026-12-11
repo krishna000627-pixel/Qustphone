@@ -59,6 +59,7 @@ object AutoMirrorEngine {
     private const val KEY_COINS_TS = "coins_updated_at"
     private const val KEY_BLOCKED_TS = "blocked_updated_at"
     private const val KEY_LIMITS_TS = "blocker_limits_updated_at"
+    private const val KEY_STUDY_TS = "study_suite_updated_at"
     private const val KEY_FOCUS_TS = "focus_updated_at"
     private const val KEY_QUEST_TS_MAP = "quest_updated_map"
     private const val KEY_TOMBSTONES = "quest_tombstones_map"
@@ -151,6 +152,12 @@ object AutoMirrorEngine {
     }
 
     fun blockerLimitsUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_LIMITS_TS, 0L)
+
+    fun recordStudyUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
+        meta(ctx).edit().putLong(KEY_STUDY_TS, ts).apply()
+    }
+
+    fun studyUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_STUDY_TS, 0L)
 
     fun recordFocusUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
         meta(ctx).edit().putLong(KEY_FOCUS_TS, ts).apply()
@@ -422,6 +429,16 @@ object AutoMirrorEngine {
                 put("autoBedtime", blockerCfg.autoBedtime)
                 put("blockedSites", sitesArr)
                 put("updatedAt", blockerLimitsUpdatedAt(ctx))
+            })
+            val studyKv = neth.iecal.questphone.core.study.StudySuiteStore.exportKvJson(ctx)
+            val hwJson = neth.iecal.questphone.core.study.StudySuiteStore.getHomeworkRaw(ctx)
+            val studyTs = studyUpdatedAt(ctx).let { ts ->
+                if (ts > 0L) ts else if (studyKv.length() > 0 || hwJson != "[]") 1L else 0L
+            }
+            put("studySuite", JSONObject().apply {
+                put("kv", studyKv)
+                put("homeworkJson", hwJson)
+                put("updatedAt", studyTs)
             })
             put("yielded", QuestBlockBridge.shouldYieldToQuestBlock(ctx, forceRefresh = true))
             put("defaultLauncher", QuestBlockBridge.defaultLauncherPackage(ctx, forceRefresh = true))
@@ -735,6 +752,20 @@ object AutoMirrorEngine {
                         blockedSites = sites,
                     )
                     recordBlockerLimitsUpdated(ctx, remoteLimTs)
+                    changes++
+                }
+            }
+
+            // 8c. Study Suite (Chapters, Homework, Attendance, Marks) LWW merge
+            o.optJSONObject("studySuite")?.let { st ->
+                val remoteStudyTs = st.optLong("updatedAt", 0L)
+                if (remoteStudyTs > studyUpdatedAt(ctx)) {
+                    neth.iecal.questphone.core.study.StudySuiteStore.applyRemote(
+                        ctx = ctx,
+                        kv = st.optJSONObject("kv"),
+                        homeworkJson = st.optString("homeworkJson", ""),
+                    )
+                    recordStudyUpdated(ctx, remoteStudyTs)
                     changes++
                 }
             }

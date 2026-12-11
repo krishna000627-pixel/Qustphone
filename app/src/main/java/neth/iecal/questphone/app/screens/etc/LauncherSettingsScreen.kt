@@ -281,7 +281,7 @@ fun LauncherSettingsScreen(
     val showPrivacy = matches(SettingsCategory.PRIVACY, "stranger", "whitelist", "app locker", "pin", "privacy")
     val showRpg = matches(SettingsCategory.RPG, "ascension", "play hub", "stats", "rpg", "coin", "reward", "transaction", "stat", "quest", "json", "converter")
     val showSync = matches(SettingsCategory.SYNC, "backup", "restore", "github", "wifi", "sync", "plugin", "store")
-    val showLife = matches(SettingsCategory.LIFE, "my life", "notes", "flashcards", "people", "tools")
+    val showLife = matches(SettingsCategory.LIFE, "my life", "study", "chapters", "homework", "attendance", "marks", "people", "tools")
     val showSystem = matches(SettingsCategory.SYSTEM, "assistant", "setup", "wizard", "onboard", "crash", "debug", "permission", "battery", "system")
 
     Scaffold(
@@ -801,7 +801,7 @@ fun LauncherSettingsScreen(
                                     onClick = { navigateSafe(RootRoute.AscensionHall.route) }
                                 )
                             }
-                            if (matches(SettingsCategory.RPG, "play hub", "store", "bank")) {
+                            if (matches(SettingsCategory.RPG, "play hub", "store")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.Explore,
                                     title = "Play Hub",
@@ -995,20 +995,12 @@ fun LauncherSettingsScreen(
                                     onClick = { navigateSafe(RootRoute.MyLifeSettings.route) }
                                 )
                             }
-                            if (matches(SettingsCategory.LIFE, "notes", "markdown")) {
+                            if (matches(SettingsCategory.LIFE, "study", "chapters", "homework", "attendance", "marks", "syllabus")) {
                                 SettingsNavRow(
-                                    icon = Icons.Rounded.Description,
-                                    title = "Notes",
-                                    subtitle = "Open built-in workspace notes",
-                                    onClick = { navigateSafe(RootRoute.NotesList.route) }
-                                )
-                            }
-                            if (matches(SettingsCategory.LIFE, "flashcards", "anki", "decks")) {
-                                SettingsNavRow(
-                                    icon = Icons.Rounded.Style,
-                                    title = "Flashcards",
-                                    subtitle = "Spaced repetition decks and review sessions",
-                                    onClick = { navigateSafe(RootRoute.DeckList.route) }
+                                    icon = Icons.Rounded.MenuBook,
+                                    title = "Study Suite",
+                                    subtitle = "Chapters, Homework, Attendance & Marks · Synced with QuestBlock",
+                                    onClick = { navigateSafe(RootRoute.StudySuite.route) }
                                 )
                             }
                             if (matches(SettingsCategory.LIFE, "people", "contacts", "database")) {

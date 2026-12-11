@@ -253,63 +253,30 @@ fun PluginStoreScreen(
         }
     }
 
-    var selectedBottomTab by remember { mutableIntStateOf(0) }
-
-    // Observe BankViewModel to hide topbar when stock detail sheet is open
-    val bankVm: BankViewModel = hiltViewModel()
-    val bankSelected by bankVm.selected.collectAsState()
-    val showingStockDetail = bankSelected != null && selectedBottomTab == 1
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            // Hide topbar entirely when stock detail overlay is showing —
-            // StockDetailSheet has its own small back button inside.
-            if (!showingStockDetail) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                        actionIconContentColor = MaterialTheme.colorScheme.onBackground
-                    ),
-                    title = { Text(if (selectedBottomTab == 0) "Plugin Store" else "🏦 Bank", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-                    navigationIcon = {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                    actions = {
-                        if (selectedBottomTab == 0) {
-                            IconButton(onClick = { viewModel.refresh() }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Refresh")
-                            }
-                        }
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onBackground
+                ),
+                title = { Text("Plugin Store", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                navigationIcon = {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
-                )
-            }
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(
-                    selected = selectedBottomTab == 0,
-                    onClick = { selectedBottomTab = 0 },
-                    icon = { Icon(Icons.Default.Store, null) },
-                    label = { Text("Plugins", fontSize = 11.sp) }
-                )
-                NavigationBarItem(
-                    selected = selectedBottomTab == 1,
-                    onClick = { selectedBottomTab = 1 },
-                    icon = { Icon(Icons.Default.AccountBalance, null) },
-                    label = { Text("Bank", fontSize = 11.sp) }
-                )
-            }
+                },
+                actions = {
+                    IconButton(onClick = { viewModel.refresh() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                    }
+                }
+            )
         }
     ) { padding ->
-        androidx.compose.animation.AnimatedContent(targetState = selectedBottomTab, label = "store_tab") { tab ->
-            if (tab == 1) {
-                BankScreen(vm = bankVm, modifier = Modifier.padding(padding))
-            } else {
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
 
             // Search bar
@@ -423,8 +390,7 @@ fun PluginStoreScreen(
             onConfirmUnlock = { viewModel.confirmUnlockAndOpen(context, entry) }
         )
     }
-        } // end else (Plugins tab)
-        } // end AnimatedContent
+
 }
 
 // ─── Plugin Card ──────────────────────────────────────────────────────────────

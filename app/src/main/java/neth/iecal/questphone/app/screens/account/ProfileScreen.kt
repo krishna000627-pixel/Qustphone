@@ -529,6 +529,18 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
                         onClick = { navController.navigate(RootRoute.WeeklyReport.route) { launchSingleTop = true } }
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ProfileHubTile(
+                        icon = Icons.Rounded.MenuBook,
+                        title = "Study Suite",
+                        subtitle = "Chapters, HW, Attendance & Marks",
+                        modifier = Modifier.weight(1f),
+                        onClick = { navController.navigate(RootRoute.StudySuite.route) { launchSingleTop = true } }
+                    )
+                }
             }
 
             // Inventory
