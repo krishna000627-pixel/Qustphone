@@ -64,7 +64,7 @@ class SyncHubViewModel @Inject constructor(
     }
 
     fun selectHardness(tier: HardnessTier) {
-        UnifiedRulesStore.applyHardness(ctx, tier, broadcast = true)
+        UnifiedRulesStore.applyTier(ctx, tier, broadcast = true)
         AutoMirrorEngine.recordBlockerLimitsUpdated(ctx)
         AutoMirrorEngine.notifyLocalChange(ctx)
     }
