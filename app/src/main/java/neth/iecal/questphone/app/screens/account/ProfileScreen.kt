@@ -338,7 +338,7 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
                         color = scheme.primary.copy(alpha = 0.14f)
                     ) {
                         Text(
-                            text = unifiedRules.hardness.label,
+                            text = unifiedRules.tier.label,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = scheme.primary,

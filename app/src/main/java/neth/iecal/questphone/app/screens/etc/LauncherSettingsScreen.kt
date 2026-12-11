@@ -878,12 +878,12 @@ fun LauncherSettingsScreen(
                             QuestBlockBridge.refreshStatus(context)
                         }
                         SettingsGroupCard(title = "SYNC, BACKUP & PLUGINS") {
-                            if (matches(SettingsCategory.SYNC, "questblock", "coin", "sync", "bridge", "hub", "hardness")) {
-                                val qbSubtitle = when {
-                                    !qbStatus.peerInstalled -> "QuestBlock not installed · Coins, quests, rules & hardness"
-                                    qbStatus.peerCoins >= 0 -> "QuestPhone: $qpCoins GC | QuestBlock: ${qbStatus.peerCoins} GC"
-                                    else -> "Coins, 6-type quests, unified hardness & force-kill sync"
-                                }
+                            val qbSubtitle = when {
+                                !qbStatus.peerInstalled -> "QuestBlock not installed · Coins, quests, rules & hardness"
+                                qbStatus.peerCoins >= 0 -> "QuestPhone: $qpCoins GC | QuestBlock: ${qbStatus.peerCoins} GC"
+                                else -> "Coins, 6-type quests, unified hardness & force-kill sync"
+                            }
+                            if (matches(SettingsCategory.SYNC, "distraction", "blocker", "shorts", "reels", "youtube", "website", "fun", "shield", "tamper")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.Shield,
                                     title = "Distraction Blocker",

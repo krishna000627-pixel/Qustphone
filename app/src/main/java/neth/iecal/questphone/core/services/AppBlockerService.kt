@@ -491,7 +491,7 @@ class AppBlockerService : Service() {
         val appFreeMin = DistractionBlockerStore.getAppFreeLimitMin(applicationContext, detectedForegroundPackage)
         val withinAppFreeAllowance = if (appFreeMin > 0 && !hardBlockNow) {
             val appUsedMs = neth.iecal.questphone.core.utils.UsageStatsHelper(applicationContext)
-                .getForegroundStatsByDay(0)
+                .getForegroundStatsByDay(java.time.LocalDate.now())
                 .firstOrNull { it.packageName == detectedForegroundPackage }?.totalTime ?: 0L
             appUsedMs < appFreeMin * 60_000L
         } else false
