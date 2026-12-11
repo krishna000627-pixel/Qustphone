@@ -536,7 +536,7 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
                     ProfileHubTile(
                         icon = Icons.Rounded.MenuBook,
                         title = "Study Suite",
-                        subtitle = "Chapters, HW, Attendance & Marks",
+                        subtitle = "Classes, Homework & Tests",
                         modifier = Modifier.weight(1f),
                         onClick = { navController.navigate(RootRoute.StudySuite.route) { launchSingleTop = true } }
                     )

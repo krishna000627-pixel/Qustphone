@@ -10,6 +10,7 @@ import java.util.Locale
 
 data class StudySubject(val id: String, val name: String, val totalChapters: Int)
 data class StudyExam(val id: String, val name: String)
+data class MockTestEntry(val id: Long, val title: String, val scored: Float, val total: Float, val dateStr: String)
 data class StudyHomework(
     val id: Long,
     val subj: String,
@@ -150,7 +151,7 @@ object StudySuiteStore {
         var present = 0
         var total = 0
         kvSp(ctx).all.forEach { (k, v) ->
-            if (k.startsWith("att_") && k.length >= 14 && v is String && (v == "P" || v == "A")) {
+            if (k.startsWith("att_") && (k.endsWith("_s") || k.endsWith("_c1")) && v is String && (v == "P" || v == "A")) {
                 total++
                 if (v == "P") present++
             }
@@ -180,6 +181,54 @@ object StudySuiteStore {
             ed.putString("marks_${testId}_$subjId", "$gotStr|$max")
         }
         ed.apply()
+        notifySync(ctx)
+    }
+
+
+    // ── Mock Tests (stored under marks_mock_list so AutoMirrorEngine mirrors automatically) ──
+    fun getMockTests(ctx: Context): List<MockTestEntry> = runCatching {
+        val raw = kvSp(ctx).getString("marks_mock_list", "[]") ?: "[]"
+        val arr = JSONArray(raw)
+        List(arr.length()) { idx ->
+            val o = arr.getJSONObject(idx)
+            MockTestEntry(
+                id = o.optLong("id", idx + 1L),
+                title = o.optString("title", "Mock Test"),
+                scored = o.optDouble("scored", 0.0).toFloat(),
+                total = o.optDouble("total", 300.0).toFloat().coerceAtLeast(1f),
+                dateStr = o.optString("date", ""),
+            )
+        }.reversed()
+    }.getOrDefault(emptyList())
+
+    fun addMockTest(ctx: Context, title: String, scored: Float, total: Float) {
+        val cleanTitle = title.trim().ifBlank { "Mock Test" }
+        val safeTotal = total.coerceAtLeast(1f)
+        val safeScored = scored.coerceIn(0f, safeTotal)
+        val raw = kvSp(ctx).getString("marks_mock_list", "[]") ?: "[]"
+        val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        val today = SimpleDateFormat("dd MMM", Locale.US).format(Date())
+        arr.put(
+            JSONObject()
+                .put("id", System.currentTimeMillis())
+                .put("title", cleanTitle)
+                .put("scored", safeScored.toDouble())
+                .put("total", safeTotal.toDouble())
+                .put("date", today)
+        )
+        kvSp(ctx).edit().putString("marks_mock_list", arr.toString()).apply()
+        notifySync(ctx)
+    }
+
+    fun deleteMockTest(ctx: Context, id: Long) {
+        val raw = kvSp(ctx).getString("marks_mock_list", "[]") ?: "[]"
+        val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        val next = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optLong("id") != id) next.put(o)
+        }
+        kvSp(ctx).edit().putString("marks_mock_list", next.toString()).apply()
         notifySync(ctx)
     }
 

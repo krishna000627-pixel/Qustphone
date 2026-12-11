@@ -999,7 +999,7 @@ fun LauncherSettingsScreen(
                                 SettingsNavRow(
                                     icon = Icons.Rounded.MenuBook,
                                     title = "Study Suite",
-                                    subtitle = "Chapters, Homework, Attendance & Marks · Synced with QuestBlock",
+                                    subtitle = "Classes, Homework & Test Tracker · Synced with QuestBlock",
                                     onClick = { navigateSafe(RootRoute.StudySuite.route) }
                                 )
                             }

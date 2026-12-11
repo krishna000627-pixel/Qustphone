@@ -2,7 +2,6 @@ package neth.iecal.questphone.app.screens.etc
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,11 +28,10 @@ import neth.iecal.questphone.core.study.StudyExam
 import neth.iecal.questphone.core.study.StudySubject
 import neth.iecal.questphone.core.study.StudySuiteStore
 
-private val STUDY_TABS = listOf("Chapters", "Homework", "Attendance", "Marks")
+private val STUDY_TABS = listOf("Classes", "Homework", "Tests")
 
 @Composable
 fun StudySuiteScreen(navController: NavHostController) {
-    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var selectedTab by remember { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
@@ -44,30 +42,35 @@ fun StudySuiteScreen(navController: NavHostController) {
             Column(modifier = Modifier.background(cs.background)) {
                 SettingsTopBar(
                     title = "Study Suite",
-                    subtitle = "Chapters, Homework, Attendance & Marks · Synced",
+                    subtitle = "Classes, Homework & Test Tracker · Synced",
                     onBack = { navController.popBackStack() }
                 )
-                LazyRow(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(STUDY_TABS.size) { idx ->
+                    STUDY_TABS.forEachIndexed { idx, label ->
                         val active = selectedTab == idx
                         Surface(
                             onClick = { selectedTab = idx },
                             shape = RoundedCornerShape(12.dp),
                             color = if (active) cs.primary else cs.surfaceContainerLow,
-                            border = if (active) null else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                            border = if (active) null else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(
-                                text = STUDY_TABS[idx],
-                                fontSize = 13.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) cs.onPrimary else cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 9.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) cs.onPrimary else cs.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -80,20 +83,26 @@ fun StudySuiteScreen(navController: NavHostController) {
                 .padding(pad)
         ) {
             when (selectedTab) {
-                0 -> StudyChaptersTab(tick = tick, onChanged = { tick++ })
+                0 -> StudyClassesTab(tick = tick, onChanged = { tick++ })
                 1 -> StudyHomeworkTab(tick = tick, onChanged = { tick++ })
-                2 -> StudyAttendanceTab(tick = tick, onChanged = { tick++ })
-                3 -> StudyMarksTab(tick = tick, onChanged = { tick++ })
+                2 -> StudyTestsTab(tick = tick, onChanged = { tick++ })
             }
         }
     }
 }
 
+/** Unified Classes Tab: School & Coaching Attendance + Syllabus Class Tracker */
 @Composable
-private fun StudyChaptersTab(tick: Int, onChanged: () -> Unit) {
+private fun StudyClassesTab(tick: Int, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var selectedSubj by remember { mutableStateOf(StudySuiteStore.SUBJECTS.first()) }
+
+    val today = remember { StudySuiteStore.todayAttKey() }
+    val (present, totalAtt) = remember(tick) { StudySuiteStore.overallAttendanceStats(ctx) }
+    val attPct = if (totalAtt > 0) (present * 100) / totalAtt else 100
+    val safeGreen = Color(0xFF4CAF50)
+    val attColor = if (attPct >= 75) safeGreen else cs.error
 
     val totalChapters = remember { StudySuiteStore.SUBJECTS.sumOf { it.totalChapters } }
     val totalDone = remember(tick) {
@@ -102,7 +111,13 @@ private fun StudyChaptersTab(tick: Int, onChanged: () -> Unit) {
     val doneSet = remember(tick, selectedSubj) {
         StudySuiteStore.getDoneChapters(ctx, selectedSubj.id)
     }
-    val pct = if (totalChapters > 0) (totalDone * 100) / totalChapters else 0
+    val chapPct = if (totalChapters > 0) (totalDone * 100) / totalChapters else 0
+
+    // Only School and Coaching (no Coaching 2)
+    val slots = listOf(
+        Triple("s", "School", "Daily school classes"),
+        Triple("c1", "Coaching", "Daily coaching classes"),
+    )
 
     LazyColumn(
         modifier = Modifier
@@ -111,32 +126,99 @@ private fun StudyChaptersTab(tick: Int, onChanged: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
     ) {
+        // 1. Unified Attendance & Today's Classes Card
         item {
-            SettingsSectionCard(accentBorder = cs.primary.copy(alpha = 0.4f)) {
+            SettingsSectionCard(accentBorder = attColor.copy(alpha = 0.45f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Syllabus Mastery", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                        Text("$totalDone of $totalChapters chapters completed", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        Text(
+                            "Attendance & Classes",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface
+                        )
+                        Text(
+                            if (totalAtt > 0) "$present present of $totalAtt logged · $today" else "Mark today's School & Coaching",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
                     }
-                    Text("$pct%", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+                    Text("$attPct%", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = attColor)
                 }
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(
-                    progress = { (totalDone.toFloat() / totalChapters.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                    progress = { (attPct / 100f).coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = cs.primary,
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = attColor,
                     trackColor = cs.surfaceVariant
                 )
+                Spacer(Modifier.height(10.dp))
+                slots.forEachIndexed { idx, (slotKey, title, subtitle) ->
+                    val status = remember(tick) { StudySuiteStore.getAttendance(ctx, today, slotKey) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val isP = status == "P"
+                            val isA = status == "A"
+                            Surface(
+                                onClick = {
+                                    StudySuiteStore.setAttendance(ctx, today, slotKey, if (isP) "" else "P")
+                                    onChanged()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isP) safeGreen else cs.surfaceVariant.copy(alpha = 0.5f)
+                            ) {
+                                Text(
+                                    "P",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (isP) Color.White else cs.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    StudySuiteStore.setAttendance(ctx, today, slotKey, if (isA) "" else "A")
+                                    onChanged()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isA) cs.error else cs.surfaceVariant.copy(alpha = 0.5f)
+                            ) {
+                                Text(
+                                    "A",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (isA) cs.onError else cs.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (idx < slots.lastIndex) {
+                        HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
+                    }
+                }
             }
         }
 
+        // 2. Class Syllabus & Chapter Progress
+        item { SettingsSectionHeader("Class Syllabus ($totalDone/$totalChapters · $chapPct%)") }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(StudySuiteStore.SUBJECTS) { subj ->
@@ -358,127 +440,24 @@ private fun StudyHomeworkTab(tick: Int, onChanged: () -> Unit) {
     }
 }
 
+/** Unified Test Tracker Tab: Mock Tests + School & Board Exams */
 @Composable
-private fun StudyAttendanceTab(tick: Int, onChanged: () -> Unit) {
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val today = remember { StudySuiteStore.todayAttKey() }
-    val (present, total) = remember(tick) { StudySuiteStore.overallAttendanceStats(ctx) }
-    val pct = if (total > 0) (present * 100) / total else 100
-    val safeGreen = Color(0xFF4CAF50)
-    val pctColor = if (pct >= 75) safeGreen else cs.error
-
-    val slots = listOf(
-        Triple("s", "School", "Daily school session"),
-        Triple("c1", "Coaching 1", "First coaching lecture"),
-        Triple("c2", "Coaching 2", "Second coaching lecture"),
-    )
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
-    ) {
-        item {
-            SettingsSectionCard(accentBorder = pctColor.copy(alpha = 0.45f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Overall Attendance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                        Text(
-                            if (total > 0) "$present present of $total logged classes" else "Mark today's classes below",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant
-                        )
-                    }
-                    Text("$pct%", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pctColor)
-                }
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { (pct / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = pctColor,
-                    trackColor = cs.surfaceVariant
-                )
-            }
-        }
-
-        item { SettingsSectionHeader("Today ($today)") }
-        item {
-            SettingsSectionCard {
-                slots.forEachIndexed { idx, (slotKey, title, subtitle) ->
-                    val status = remember(tick) { StudySuiteStore.getAttendance(ctx, today, slotKey) }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val isP = status == "P"
-                            val isA = status == "A"
-                            Surface(
-                                onClick = {
-                                    StudySuiteStore.setAttendance(ctx, today, slotKey, if (isP) "" else "P")
-                                    onChanged()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isP) safeGreen else cs.surfaceVariant.copy(alpha = 0.5f)
-                            ) {
-                                Text(
-                                    "P",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = if (isP) Color.White else cs.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
-                            Surface(
-                                onClick = {
-                                    StudySuiteStore.setAttendance(ctx, today, slotKey, if (isA) "" else "A")
-                                    onChanged()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isA) cs.error else cs.surfaceVariant.copy(alpha = 0.5f)
-                            ) {
-                                Text(
-                                    "A",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = if (isA) cs.onError else cs.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-                    if (idx < slots.lastIndex) {
-                        HorizontalDivider(color = cs.outline.copy(alpha = 0.14f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StudyMarksTab(tick: Int, onChanged: () -> Unit) {
+private fun StudyTestsTab(tick: Int, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var editing by remember { mutableStateOf<Pair<StudyExam, StudySubject>?>(null) }
     var scoreInput by remember { mutableStateOf("") }
+
+    var showAddMock by remember { mutableStateOf(false) }
+    var mockTitle by remember { mutableStateOf("") }
+    var mockScored by remember { mutableStateOf("") }
+    var mockTotal by remember { mutableStateOf("300") }
+
+    val mockTests = remember(tick) { StudySuiteStore.getMockTests(ctx) }
+    val avgMockPct = remember(mockTests) {
+        if (mockTests.isEmpty()) null
+        else (mockTests.map { (it.scored / it.total) * 100f }.average()).toInt()
+    }
 
     editing?.let { (exam, subj) ->
         val maxM = StudySuiteStore.maxMarksFor(exam.id, subj.id)
@@ -516,6 +495,61 @@ private fun StudyMarksTab(tick: Int, onChanged: () -> Unit) {
         )
     }
 
+    if (showAddMock) {
+        AlertDialog(
+            onDismissRequest = { showAddMock = false },
+            title = { Text("Log Mock Test", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = mockTitle,
+                        onValueChange = { mockTitle = it },
+                        label = { Text("Test Name (e.g. JEE Mock #1)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = mockScored,
+                            onValueChange = { mockScored = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Scored") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = mockTotal,
+                            onValueChange = { mockTotal = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Out of") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val sc = mockScored.toFloatOrNull()
+                        val tot = mockTotal.toFloatOrNull() ?: 300f
+                        if (sc != null) {
+                            StudySuiteStore.addMockTest(ctx, mockTitle, sc, tot)
+                            mockTitle = ""
+                            mockScored = ""
+                            mockTotal = "300"
+                            showAddMock = false
+                            onChanged()
+                        }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddMock = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -523,6 +557,72 @@ private fun StudyMarksTab(tick: Int, onChanged: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
     ) {
+        // 1. Mock Tests Section
+        item {
+            SettingsSectionCard(accentBorder = cs.primary.copy(alpha = 0.4f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Mock Tests", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                        Text(
+                            if (avgMockPct != null) "${mockTests.size} logged · Avg $avgMockPct%" else "Track JEE, PYQ & chapter mock tests",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { showAddMock = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Log", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (mockTests.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        mockTests.forEach { m ->
+                            val pct = ((m.scored / m.total) * 100f).toInt()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(cs.surfaceVariant.copy(alpha = 0.38f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(m.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                                    Text(
+                                        "${m.scored.toInt()}/${m.total.toInt()} · $pct%${if (m.dateStr.isNotBlank()) " · ${m.dateStr}" else ""}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.primary
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        StudySuiteStore.deleteMockTest(ctx, m.id)
+                                        onChanged()
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Delete", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. School & Board Exams Section
+        item { SettingsSectionHeader("School & Board Exams") }
         items(StudySuiteStore.EXAMS) { exam ->
             SettingsSectionCard {
                 Text(exam.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = cs.onSurface)
