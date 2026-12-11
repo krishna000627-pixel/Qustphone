@@ -70,6 +70,7 @@ import neth.iecal.questphone.backed.repositories.StatsRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.services.AppBlockerService
 import neth.iecal.questphone.core.services.AppBlockerServiceInfo
+import neth.iecal.questphone.core.focus.HardFocusController
 import neth.iecal.questphone.core.services.INTENT_ACTION_START_DEEP_FOCUS
 import neth.iecal.questphone.core.services.INTENT_ACTION_STOP_DEEP_FOCUS
 import neth.iecal.questphone.core.utils.managers.QuestHelper
@@ -144,9 +145,11 @@ class DeepFocusQuestViewVM @Inject constructor(questRepository: QuestRepository,
         intent.putStringArrayListExtra("exception", deepFocus.unrestrictedApps.toCollection(ArrayList()))
         intent.putExtra("duration", deepFocus.nextFocusDurationInMillis)
         application.sendBroadcast(intent)
+        HardFocusController.startHardFocus(application, deepFocus.nextFocusDurationInMillis, commonQuestInfo.title, deepFocus.unrestrictedApps)
     }
 
     fun onDeepFocusComplete(){
+        HardFocusController.stopHardFocus(application)
         questHelper.setQuestRunning(commonQuestInfo.id, false)
         deepFocus.incrementTime()
         focusDuration.value = deepFocus.nextFocusDurationInMillis

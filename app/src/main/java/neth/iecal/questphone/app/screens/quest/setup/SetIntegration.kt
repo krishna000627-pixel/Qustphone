@@ -47,8 +47,12 @@ class SetIntegrationVM @Inject constructor(
 }
 
 private val SUPPORTED_QUEST_TYPES = listOf(
+    IntegrationId.DAILY,
+    IntegrationId.WEEKLY,
+    IntegrationId.CHALLENGE,
+    IntegrationId.ROUTINE,
     IntegrationId.DEEP_FOCUS,
-    IntegrationId.SWIFT_MARK
+    IntegrationId.ONE_TIME,
 )
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)

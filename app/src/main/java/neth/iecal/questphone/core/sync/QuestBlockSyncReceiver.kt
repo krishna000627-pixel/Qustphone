@@ -9,7 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.core.rules.UnifiedRuleProfile
+import neth.iecal.questphone.core.rules.UnifiedRulesStore
 import neth.iecal.questphone.data.CommonQuestInfo
+import nethical.questphone.core.core.utils.getCurrentDate
 import nethical.questphone.data.BaseIntegrationId
 import nethical.questphone.data.DayOfWeek
 import nethical.questphone.data.json
@@ -255,7 +258,14 @@ class QuestBlockSyncReceiver : BroadcastReceiver() {
                                         CommonQuestInfo(
                                             title = title,
                                             reward = reward,
-                                            integration_id = if (isFocus) BaseIntegrationId.DEEP_FOCUS else BaseIntegrationId.SWIFT_MARK,
+                                            integration_id = when (o.optString("questType", "").lowercase()) {
+                                                "focus" -> BaseIntegrationId.DEEP_FOCUS
+                                                "weekly" -> BaseIntegrationId.WEEKLY
+                                                "challenge" -> BaseIntegrationId.CHALLENGE
+                                                "routine" -> BaseIntegrationId.ROUTINE
+                                                "onetime" -> BaseIntegrationId.ONE_TIME
+                                                else -> if (isFocus) BaseIntegrationId.DEEP_FOCUS else BaseIntegrationId.DAILY
+                                            },
                                             selected_days = DayOfWeek.entries.toSet(),
                                             instructions = notes,
                                             quest_json = questJson,
@@ -289,6 +299,46 @@ class QuestBlockSyncReceiver : BroadcastReceiver() {
                                 streak = u.streak.currentStreak,
                                 activeQuests = activeCount,
                                 targetPackage = replyPkg,
+                            )
+                        }
+                    }
+
+                    QuestBlockBridge.ACTION_RULES_SYNC -> {
+                        val rawRules = intent.getStringExtra(QuestBlockBridge.EXTRA_RULES_JSON)
+                        val parsed = UnifiedRuleProfile.fromJson(rawRules)
+                        if (parsed != null) {
+                            val applied = UnifiedRulesStore.applyRemote(appCtx, parsed)
+                            if (peerCoins >= 0) {
+                                QuestBlockBridge.recordPeerSnapshot(
+                                    appCtx, peerCoins, peerXp, peerStreak, peerQuests, peerYielded, peerFocus,
+                                    if (applied) "Rules synced (${parsed.tier.label})" else "Rules up to date",
+                                )
+                            }
+                        }
+                    }
+
+                    QuestBlockBridge.ACTION_FOCUS_STATE -> {
+                        val untilMs = intent.getLongExtra(QuestBlockBridge.EXTRA_FOCUS_UNTIL, 0L)
+                        val title = intent.getStringExtra(QuestBlockBridge.EXTRA_FOCUS_TITLE).orEmpty()
+                        val strict = intent.getBooleanExtra(QuestBlockBridge.EXTRA_FOCUS_STRICT, false)
+                        QuestBlockBridge.recordPeerFocus(appCtx, untilMs, title)
+                        UnifiedRulesStore.saveSharedFocus(appCtx, untilMs, title, strict)
+                        if (peerCoins >= 0) {
+                            val summary = if (untilMs > System.currentTimeMillis()) "Focus active: ${title.ifBlank { "Pomodoro" }}" else "Focus ended"
+                            QuestBlockBridge.recordPeerSnapshot(appCtx, peerCoins, peerXp, peerStreak, peerQuests, peerYielded, untilMs > System.currentTimeMillis(), summary)
+                        }
+                    }
+
+                    QuestBlockBridge.ACTION_COMPLETION_EVENT -> {
+                        val qType = intent.getStringExtra(QuestBlockBridge.EXTRA_COMPLETION_TYPE).orEmpty()
+                        val title = intent.getStringExtra(QuestBlockBridge.EXTRA_COMPLETION_TITLE).orEmpty()
+                        if (qType.equals("routine", ignoreCase = true)) {
+                            UnifiedRulesStore.markRoutineDoneDate(appCtx, getCurrentDate())
+                        }
+                        if (peerCoins >= 0) {
+                            QuestBlockBridge.recordPeerSnapshot(
+                                appCtx, peerCoins, peerXp, peerStreak, peerQuests, peerYielded, peerFocus,
+                                "Completed on QuestBlock: ${title.ifBlank { qType }}",
                             )
                         }
                     }

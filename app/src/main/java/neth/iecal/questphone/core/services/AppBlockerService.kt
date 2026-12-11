@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neth.iecal.questphone.MainActivity
 import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.core.rules.UnifiedRulesStore
 import neth.iecal.questphone.core.sync.QuestBlockBridge
 import neth.iecal.questphone.app.screens.launcher.QuestReminderActivity
 import neth.iecal.questphone.core.focus.BacklogWallActivity
@@ -463,10 +464,11 @@ class AppBlockerService : Service() {
         val allowedDistractionTime = (studyTime / ratio).toLong()
         val isRatioUnlocked = distractionTime < allowedDistractionTime
 
+        val inUnifiedLockWindow = UnifiedRulesStore.isWithinLockWindow(applicationContext)
         if (isAppCurrentlyLocked &&
             !isOverlayActive &&
-            !isTemporarilyUnlocked && // Make sure it's not temporarily unlocked
-            !isRatioUnlocked
+            (!isTemporarilyUnlocked || inUnifiedLockWindow) &&
+            (!isRatioUnlocked || inUnifiedLockWindow)
         ) {
             Log.d(TAG, "Lock condition met for: $detectedForegroundPackage (showing lock screen)")
             showLockScreenFor(detectedForegroundPackage)
@@ -541,7 +543,8 @@ class AppBlockerService : Service() {
             return
         }
         // Focus mode: block non-study apps during 07:50-16:00 weekdays
-        if (isFocusMode() && foregroundPackage !in STUDY_WHITELIST && foregroundPackage != packageName) {
+        val unifiedHardFocus = UnifiedRulesStore.isHardFocusActive(applicationContext)
+        if ((isFocusMode() || unifiedHardFocus) && foregroundPackage !in STUDY_WHITELIST && foregroundPackage != packageName) {
             try {
                 val wall = Intent(this, BacklogWallActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

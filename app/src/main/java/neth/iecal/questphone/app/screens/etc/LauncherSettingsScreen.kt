@@ -916,6 +916,11 @@ fun LauncherSettingsScreen(
                                             }
                                             if (qbStatus.pendingCount > 0) append(" · ${qbStatus.pendingCount} pending")
                                         }
+                                        Button(
+                                            onClick = { navigateSafe(RootRoute.SyncHub.route) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Open Ecosystem Sync Hub") }
                                         Text(
                                             text = statusText,
                                             fontSize = 12.sp,

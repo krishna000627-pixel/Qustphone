@@ -123,7 +123,7 @@ fun SetupTemplate(controller: NavController,viewModel: TemplatesViewModel) {
             }
         }
     ) { padding ->
-        if(templateContent?.basicQuest?.integration_id == BaseIntegrationId.AI_SNAP){
+        if (false) {
             ModelDownloadDialog(modelDownloadDialogVisible = isModelDownloadDialogVisible)
         }
         if (isLoading) {

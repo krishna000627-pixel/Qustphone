@@ -244,8 +244,6 @@ fun SelectFromTemplates(
                         onClick = {
                             if (template.integration.isLoginRequired && viewModel.isAnonymous) {
                                 showLoginRequiredDialog.value = true
-                            } else if (template.integration == IntegrationId.EXTERNAL_INTEGRATION) {
-                                navController.navigate(RootRoute.JsonQuestConverter.route)
                             } else {
                                 viewModel.selectTemplate(template)
                                 navController.navigate(RootRoute.SetupTemplate.route)
@@ -451,7 +449,7 @@ private fun ActivityCard(
                             )
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
-                    if(template.integration == IntegrationId.EXTERNAL_INTEGRATION){
+                    if (false) {
                         Text(
                             text = "Unofficial",
                             style = MaterialTheme.typography.labelSmall,

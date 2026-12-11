@@ -25,6 +25,7 @@ sealed class RootRoute(val route: String) {
     data object SetCoinRewardRatio  : RootRoute("set_coin_reward_ratio/")
     data object ShowScreentimeStats : RootRoute("showScreentime/")
     data object WifiSync            : RootRoute("wifi_sync/")
+    data object SyncHub             : RootRoute("sync_hub/")
     // Settings sub-pages
     data object HiddenAppsSettings      : RootRoute("hidden_apps_settings/")
     data object StudyQuotaSettings      : RootRoute("study_quota_settings/")

@@ -193,6 +193,9 @@
                 <action android:name="neth.iecal.questphone.ACTION_REQUEST_STATUS" />
                 <action android:name="neth.iecal.questphone.ACTION_BALANCE_RECONCILE" />
                 <action android:name="neth.iecal.questphone.ACTION_QUEST_SYNC" />
+                <action android:name="neth.iecal.questphone.ACTION_RULES_SYNC" />
+                <action android:name="neth.iecal.questphone.ACTION_FOCUS_STATE" />
+                <action android:name="neth.iecal.questphone.ACTION_COMPLETION_EVENT" />
                 <action android:name="com.krishna.questblock.ACTION_STATUS_REPLY" />
             </intent-filter>
         </receiver>
@@ -299,6 +302,11 @@
              The ASSIST intent-filter alone is ignored by many ROMs. -->
         
 
+
+        <provider
+            android:name=".core.sync.SyncStateProvider"
+            android:authorities="neth.iecal.questphone.syncprovider"
+            android:exported="true" />
     </application>
 
 </manifest>

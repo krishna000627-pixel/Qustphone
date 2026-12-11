@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.app.screens.etc.DocumentViewerScreen
 import neth.iecal.questphone.app.screens.etc.ScreentimeStatsScreen
+import neth.iecal.questphone.app.screens.etc.SyncHubScreen
 import neth.iecal.questphone.app.screens.etc.WifiSyncScreen
 import neth.iecal.questphone.app.screens.etc.LauncherSettingsScreen
 import neth.iecal.questphone.app.screens.etc.TrackerSettingsScreen
@@ -348,6 +349,9 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(RootRoute.WifiSync.route) {
                             WifiSyncScreen(navController)
+                        }
+                        composable(RootRoute.SyncHub.route) {
+                            SyncHubScreen(navController)
                         }
                         composable(RootRoute.Profile.route) {
                             ProfileScreen(navController)

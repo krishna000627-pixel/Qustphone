@@ -128,24 +128,9 @@ data class AllQuestsWrapper(
     val HealthConnect: HealthQuest = HealthQuest(),
 ) {
     fun getQuestJson(type: IntegrationId):String{
-        return when(type){
-            IntegrationId.DEEP_FOCUS -> {
-                json.encodeToString<DeepFocus>(this.DeepFocus)
-            }
-
-            IntegrationId.HEALTH_CONNECT -> {
-                json.encodeToString<HealthQuest>(this.HealthConnect)
-            }
-
-            IntegrationId.SWIFT_MARK,
-            IntegrationId.OPTIONAL_QUEST -> {
-                "{}"
-            }
-
-            IntegrationId.EXTERNAL_INTEGRATION,
-            IntegrationId.AI_SNAP -> {
-                json.encodeToString<AiSnap>(this.AiSnap)
-            }
+        return when (type) {
+            IntegrationId.DEEP_FOCUS -> json.encodeToString<DeepFocus>(this.DeepFocus)
+            else -> "{}"
         }
         return "{}"
     }
