@@ -185,7 +185,7 @@ object AutoMirrorEngine {
         val app = ctx?.applicationContext ?: return
         appCtxRef = app
         runCatching { app.contentResolver.notifyChange(LOCAL_STATE_URI, null) }
-        triggerSync(app, debounceMs = 250L)
+        triggerSync(app, debounceMs = 100L)
     }
 
     /** Schedules an automatic debounced full-state mirror exchange with QuestBlock. */
@@ -317,7 +317,8 @@ object AutoMirrorEngine {
             } else {
                 25 * 60 * 1000L
             }
-            val doneToday = q.last_completed_on == todayStr
+            val allStepsDone = qType == "routine" && stepsArr.length() > 0 && checkedArr.length() >= stepsArr.length()
+            val doneToday = (q.last_completed_on == todayStr) || allStepsDone
             val updatedAt = maxOf(questTsMap[key] ?: 0L, q.last_updated)
             questsArr.put(
                 JSONObject().apply {
@@ -596,6 +597,19 @@ object AutoMirrorEngine {
                                     }
                                 }.toString()
                             }
+                            val allRoutineStepsNowDone = questType == "routine" && stepsArr.length() > 0 &&
+                                (doneToday || (localCheckedSet + remoteCheckedSet).size >= stepsArr.length())
+                            val effectiveDoneToday = doneToday || allRoutineStepsNowDone
+                            val finalQuestJson = if (effectiveDoneToday && questType == "routine" && stepsArr.length() > 0) {
+                                runCatching {
+                                    JSONObject(questJson).apply {
+                                        val allArr = JSONArray()
+                                        for (si in 0 until stepsArr.length()) allArr.put(si)
+                                        put("checkedSteps", allArr)
+                                        put("checkedDate", todayStr)
+                                    }.toString()
+                                }.getOrDefault(questJson)
+                            } else questJson
                             val effectiveTs = if (remoteUpdatedAt > 0L) remoteUpdatedAt else System.currentTimeMillis()
                             val base = localEntry ?: CommonQuestInfo(title = title)
                             val updated = base.copy(
@@ -604,16 +618,16 @@ object AutoMirrorEngine {
                                 integration_id = integrationId,
                                 selected_days = selectedDays,
                                 instructions = notes,
-                                quest_json = questJson,
+                                quest_json = finalQuestJson,
                                 category = category,
                                 is_destroyed = false,
-                                completionStreak = maxOf(base.completionStreak, remoteQStreak),
-                                last_completed_on = if (doneToday) todayStr else base.last_completed_on,
+                                completionStreak = maxOf(base.completionStreak, remoteQStreak, if (effectiveDoneToday) 1 else 0),
+                                last_completed_on = if (effectiveDoneToday) todayStr else base.last_completed_on,
                                 last_updated = effectiveTs,
                             )
                             questRepo.upsertQuest(updated)
                             recordQuestUpdated(ctx, key, effectiveTs)
-                            if (doneToday && questType == "routine") {
+                            if (effectiveDoneToday && questType == "routine") {
                                 UnifiedRulesStore.markRoutineDoneDate(ctx, todayStr)
                             }
                             changes++

@@ -208,6 +208,8 @@ class ListAllQuestsViewModel @Inject constructor(
                 UnifiedRulesStore.markRoutineDoneDate(ctx, today)
             }
             QuestBlockBridge.broadcastCompletion(ctx, updated.integration_id.name.lowercase(), updated.title)
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.recordQuestUpdated(ctx, updated.title)
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(ctx)
         }
     }
 
@@ -235,8 +237,12 @@ class ListAllQuestsViewModel @Inject constructor(
                 last_updated = System.currentTimeMillis(),
             )
             questRepository.updateQuest(updated)
+            val appCtx = getApplication<Application>()
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.recordQuestUpdated(appCtx, updated.title)
             if (next.size >= steps.size && steps.isNotEmpty()) {
                 quickCompleteQuest(updated)
+            } else {
+                neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(appCtx)
             }
         }
     }

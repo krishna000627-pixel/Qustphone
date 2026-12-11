@@ -68,6 +68,9 @@ class SwiftMarkQuestViewVModel @Inject constructor(
         quest.last_updated = System.currentTimeMillis()
         viewModelScope.launch {
             questRepository.updateQuest(quest)
+            val appCtx = getApplication<Application>()
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.recordQuestUpdated(appCtx, quest.title)
+            neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(appCtx)
         }
     }
 
@@ -84,6 +87,9 @@ class SwiftMarkQuestViewVModel @Inject constructor(
         }
         commonQuestInfo = quest
         saveMarkedQuestToDb()
+        val appCtx = getApplication<Application>()
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.recordQuestUpdated(appCtx, quest.title)
+        neth.iecal.questphone.core.sync.AutoMirrorEngine.notifyLocalChange(appCtx)
     }
 }
 
