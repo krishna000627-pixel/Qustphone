@@ -873,6 +873,7 @@ fun LauncherSettingsScreen(
                 if (showSync) {
                     item {
                         var qbSyncExpanded by remember { mutableStateOf(true) }
+                        var qbAutoYield by remember { mutableStateOf(QuestBlockBridge.isAutoYieldEnabled(context)) }
                         var qbCoinSync by remember { mutableStateOf(QuestBlockBridge.isCoinSyncEnabled(context)) }
                         var qbQuestSync by remember { mutableStateOf(QuestBlockBridge.isQuestSyncEnabled(context)) }
                         val qbStatus by QuestBlockBridge.status.collectAsState()
@@ -923,6 +924,38 @@ fun LauncherSettingsScreen(
                                         )
                                         if (qbStatus.lastSummary.isNotBlank()) {
                                             Text(qbStatus.lastSummary, fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
+                                        }
+                                        val qpYieldedNow = remember(qbAutoYield, refreshTick, isDefaultLauncher) {
+                                            QuestBlockBridge.shouldYieldToQuestBlock(context, forceRefresh = true)
+                                        }
+                                        val blockerStatusLine = when {
+                                            !qbStatus.peerInstalled -> "QuestPhone Blocker: Active (QuestBlock not installed)"
+                                            qpYieldedNow -> "QuestPhone Blocker: Paused (not default launcher) · QuestBlock: Active"
+                                            isDefaultLauncher -> "QuestPhone Blocker: Active (default launcher) · QuestBlock: Paused"
+                                            else -> "QuestPhone Blocker: Active (auto-pause disabled)"
+                                        }
+                                        Text(
+                                            text = blockerStatusLine,
+                                            fontSize = 11.sp,
+                                            color = if (qpYieldedNow) Color(0xFFFFB74D) else scheme.onSurface.copy(alpha = 0.7f)
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Auto-pause when not default launcher", fontSize = 13.sp, color = scheme.onSurface)
+                                                Text("Turns QuestPhone blocker off on other launchers so QuestBlock takes over", fontSize = 11.sp, color = scheme.onSurface.copy(alpha = 0.65f))
+                                            }
+                                            Switch(
+                                                checked = qbAutoYield,
+                                                onCheckedChange = {
+                                                    qbAutoYield = it
+                                                    QuestBlockBridge.setAutoYieldEnabled(context, it)
+                                                    settingsVm.syncWithQuestBlock(context)
+                                                }
+                                            )
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -998,6 +1031,10 @@ fun LauncherSettingsScreen(
                                                 modifier = Modifier.weight(1f)
                                             ) { Text("Pull Coins") }
                                         }
+                                        OutlinedButton(
+                                            onClick = { openDefaultLauncherSettings(context) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Switch Default Home Launcher") }
                                     }
                                 }
                             }

@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neth.iecal.questphone.MainActivity
 import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.core.sync.QuestBlockBridge
 import neth.iecal.questphone.app.screens.launcher.QuestReminderActivity
 import neth.iecal.questphone.core.focus.BacklogWallActivity
 import neth.iecal.questphone.core.focus.isFocusMode
@@ -90,6 +91,7 @@ class AppBlockerService : Service() {
     private val lockedApps = mutableSetOf<String>()
     private var lastReminderPkg = ""  // avoid re-showing for same app session
     private var lastReminderTime = 0L
+    private var lastYieldedToQuestBlock: Boolean? = null
 
 
     companion object {
@@ -222,6 +224,32 @@ class AppBlockerService : Service() {
     }
 
     private fun detectAndHandleForegroundApp() {
+        // Mutual launcher auto-yield: if QuestPhone is NOT the default Home launcher
+        // and QuestBlock is installed, pause QuestPhone blocking so QuestBlock handles it.
+        val yieldedToQuestBlock = QuestBlockBridge.shouldYieldToQuestBlock(applicationContext)
+        if (lastYieldedToQuestBlock != yieldedToQuestBlock) {
+            lastYieldedToQuestBlock = yieldedToQuestBlock
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val u = userRepository.userInfo
+                    val activeCount = questRepository.getAllQuestsAsList().count { !it.is_destroyed }
+                    QuestBlockBridge.requestSync(
+                        applicationContext,
+                        coins = u.coins,
+                        xp = u.xp,
+                        streak = u.streak.currentStreak,
+                        activeQuests = activeCount,
+                    )
+                }
+            }
+        }
+        if (yieldedToQuestBlock) {
+            if (currentLockedPackage != null || isOverlayActive) {
+                currentLockedPackage = null
+                isOverlayActive = false
+            }
+            return
+        }
 
 
         val currentTime = System.currentTimeMillis()

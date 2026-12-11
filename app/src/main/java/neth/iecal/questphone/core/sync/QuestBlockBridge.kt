@@ -2,6 +2,8 @@ package neth.iecal.questphone.core.sync
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,7 @@ object QuestBlockBridge {
     const val EXTRA_TIMESTAMP = "timestamp"
 
     private const val PREFS_NAME = "questphone_qb_bridge"
+    private const val KEY_AUTO_YIELD = "auto_yield_when_not_default_launcher"
     private const val KEY_COIN_SYNC = "cross_app_coin_sync"
     private const val KEY_QUEST_SYNC = "cross_app_quest_sync"
     private const val KEY_OUTBOX = "outbox_events_json"
@@ -104,6 +107,12 @@ object QuestBlockBridge {
     @Volatile
     var isApplyingExternal: Boolean = false
 
+    @Volatile
+    private var cachedLauncherPkg: String = ""
+
+    @Volatile
+    private var cachedLauncherAt: Long = 0L
+
     private fun sp(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -111,6 +120,43 @@ object QuestBlockBridge {
         ctx.packageManager.getPackageInfo(QUESTBLOCK_PKG, 0)
         true
     }.getOrDefault(false)
+
+    fun isAutoYieldEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(KEY_AUTO_YIELD, true)
+
+    fun setAutoYieldEnabled(ctx: Context, enabled: Boolean) {
+        sp(ctx).edit().putBoolean(KEY_AUTO_YIELD, enabled).apply()
+        refreshStatus(ctx)
+    }
+
+    fun defaultLauncherPackage(ctx: Context, forceRefresh: Boolean = false): String {
+        val now = SystemClock.elapsedRealtime()
+        if (!forceRefresh && now - cachedLauncherAt < 2_000L && cachedLauncherPkg.isNotEmpty()) {
+            return cachedLauncherPkg
+        }
+        val pkg = runCatching {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val res = ctx.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            res?.activityInfo?.packageName.orEmpty()
+        }.getOrDefault("")
+        cachedLauncherPkg = pkg
+        cachedLauncherAt = now
+        return pkg
+    }
+
+    fun isQuestPhoneDefaultLauncher(ctx: Context, forceRefresh: Boolean = false): Boolean {
+        val pkg = defaultLauncherPackage(ctx, forceRefresh)
+        return pkg == ctx.packageName || pkg == QUESTPHONE_PKG
+    }
+
+    /**
+     * Mutual auto-yield: when QuestPhone is NOT the default Home launcher and QuestBlock
+     * is installed, QuestPhone pauses its own blocker so QuestBlock handles blocking without
+     * double-blocking. When QuestPhone IS the default launcher, QuestBlock yields instead.
+     */
+    fun shouldYieldToQuestBlock(ctx: Context, forceRefresh: Boolean = false): Boolean =
+        isAutoYieldEnabled(ctx) &&
+            isQuestBlockInstalled(ctx) &&
+            !isQuestPhoneDefaultLauncher(ctx, forceRefresh)
 
     fun isCoinSyncEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(KEY_COIN_SYNC, true)
 
@@ -314,6 +360,8 @@ object QuestBlockBridge {
                 putExtra(EXTRA_XP, currentXp)
                 putExtra(EXTRA_STREAK, currentStreak)
                 putExtra(EXTRA_ACTIVE_QUESTS, activeQuests)
+                putExtra(EXTRA_YIELDED, shouldYieldToQuestBlock(ctx))
+                putExtra(EXTRA_DEFAULT_LAUNCHER, defaultLauncherPackage(ctx))
             }
             ctx.applicationContext.sendBroadcast(intent)
         }
@@ -338,6 +386,8 @@ object QuestBlockBridge {
                 putExtra(EXTRA_XP, xp)
                 putExtra(EXTRA_STREAK, streak)
                 putExtra(EXTRA_ACTIVE_QUESTS, activeQuests)
+                putExtra(EXTRA_YIELDED, shouldYieldToQuestBlock(ctx, forceRefresh = true))
+                putExtra(EXTRA_DEFAULT_LAUNCHER, defaultLauncherPackage(ctx, forceRefresh = true))
             }
             ctx.applicationContext.sendBroadcast(intent)
         }
@@ -361,6 +411,8 @@ object QuestBlockBridge {
                 putExtra(EXTRA_XP, xp)
                 putExtra(EXTRA_STREAK, streak)
                 putExtra(EXTRA_ACTIVE_QUESTS, activeQuests)
+                putExtra(EXTRA_YIELDED, shouldYieldToQuestBlock(ctx, forceRefresh = true))
+                putExtra(EXTRA_DEFAULT_LAUNCHER, defaultLauncherPackage(ctx, forceRefresh = true))
             }
             ctx.applicationContext.sendBroadcast(intent)
         }
@@ -385,6 +437,8 @@ object QuestBlockBridge {
                 putExtra(EXTRA_XP, xp)
                 putExtra(EXTRA_STREAK, streak)
                 putExtra(EXTRA_ACTIVE_QUESTS, activeQuests)
+                putExtra(EXTRA_YIELDED, shouldYieldToQuestBlock(ctx, forceRefresh = true))
+                putExtra(EXTRA_DEFAULT_LAUNCHER, defaultLauncherPackage(ctx, forceRefresh = true))
             }
             ctx.applicationContext.sendBroadcast(intent)
         }
