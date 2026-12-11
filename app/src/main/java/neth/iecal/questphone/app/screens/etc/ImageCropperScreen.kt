@@ -2,6 +2,7 @@ package neth.iecal.questphone.app.screens.etc
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -17,14 +18,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -47,7 +52,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -66,14 +72,14 @@ data class CropRect(
     fun getHandles(): List<Handle> {
         val handleSize = 24f
         return listOf(
-            Handle(HandleType.TOP_LEFT, Offset(x - handleSize/2, y - handleSize/2)),
-            Handle(HandleType.TOP_RIGHT, Offset(x + width - handleSize/2, y - handleSize/2)),
-            Handle(HandleType.BOTTOM_LEFT, Offset(x - handleSize/2, y + height - handleSize/2)),
-            Handle(HandleType.BOTTOM_RIGHT, Offset(x + width - handleSize/2, y + height - handleSize/2)),
-            Handle(HandleType.TOP, Offset(x + width/2 - handleSize/2, y - handleSize/2)),
-            Handle(HandleType.BOTTOM, Offset(x + width/2 - handleSize/2, y + height - handleSize/2)),
-            Handle(HandleType.LEFT, Offset(x - handleSize/2, y + height/2 - handleSize/2)),
-            Handle(HandleType.RIGHT, Offset(x + width - handleSize/2, y + height/2 - handleSize/2))
+            Handle(HandleType.TOP_LEFT, Offset(x - handleSize / 2, y - handleSize / 2)),
+            Handle(HandleType.TOP_RIGHT, Offset(x + width - handleSize / 2, y - handleSize / 2)),
+            Handle(HandleType.BOTTOM_LEFT, Offset(x - handleSize / 2, y + height - handleSize / 2)),
+            Handle(HandleType.BOTTOM_RIGHT, Offset(x + width - handleSize / 2, y + height - handleSize / 2)),
+            Handle(HandleType.TOP, Offset(x + width / 2 - handleSize / 2, y - handleSize / 2)),
+            Handle(HandleType.BOTTOM, Offset(x + width / 2 - handleSize / 2, y + height - handleSize / 2)),
+            Handle(HandleType.LEFT, Offset(x - handleSize / 2, y + height / 2 - handleSize / 2)),
+            Handle(HandleType.RIGHT, Offset(x + width - handleSize / 2, y + height / 2 - handleSize / 2))
         )
     }
 }
@@ -91,7 +97,6 @@ data class Handle(
 @Composable
 fun ImageCropperScreen(imageBitmap: MutableState<ImageBitmap?>, outputImg: String, onCropped: () -> Unit) {
     val context = LocalContext.current
-    val density = LocalDensity.current
 
     var croppedImageBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var isLoading by remember { mutableStateOf(false) }
@@ -111,49 +116,169 @@ fun ImageCropperScreen(imageBitmap: MutableState<ImageBitmap?>, outputImg: Strin
     var activeHandle by remember { mutableStateOf<HandleType?>(null) }
     var isDragging by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    val scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f)
+    val frameColor = MaterialTheme.colorScheme.primary
+    val handleFillColor = MaterialTheme.colorScheme.surface
+    val handleStrokeColor = MaterialTheme.colorScheme.primary
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
     ) {
-
-        // Image cropping area
-        Box(
+        Column(
             modifier = Modifier
+                .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(16.dp)
-                .weight(1f)
-                .fillMaxWidth()
-                .onGloballyPositioned { layoutCoordinates ->
-                    containerSize = layoutCoordinates.size
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Crop Image",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Drag handles to resize or drag inside to move",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                SettingsBadge(
+                    text = "EDITOR",
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
-                    // Calculate image display dimensions
-                    imageBitmap.value?.let { bitmap ->
-                        val imageAspectRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
-                        val containerAspectRatio = containerSize.width.toFloat() / containerSize.height.toFloat()
+            // Image cropping area
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp)
+                        .onGloballyPositioned { layoutCoordinates ->
+                            containerSize = layoutCoordinates.size
+                            if (containerSize.width == 0 || containerSize.height == 0) return@onGloballyPositioned
 
-                        if (imageAspectRatio > containerAspectRatio) {
-                            // Image is wider than container
-                            imageDisplaySize = Size(
-                                containerSize.width.toFloat(),
-                                containerSize.width.toFloat() / imageAspectRatio
-                            )
-                        } else {
-                            // Image is taller than container
-                            imageDisplaySize = Size(
-                                containerSize.height.toFloat() * imageAspectRatio,
-                                containerSize.height.toFloat()
-                            )
+                            imageBitmap.value?.let { bitmap ->
+                                val imageAspectRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
+                                val containerAspectRatio = containerSize.width.toFloat() / containerSize.height.toFloat()
+
+                                if (imageAspectRatio > containerAspectRatio) {
+                                    imageDisplaySize = Size(
+                                        containerSize.width.toFloat(),
+                                        containerSize.width.toFloat() / imageAspectRatio
+                                    )
+                                } else {
+                                    imageDisplaySize = Size(
+                                        containerSize.height.toFloat() * imageAspectRatio,
+                                        containerSize.height.toFloat()
+                                    )
+                                }
+
+                                imageOffset = Offset(
+                                    (containerSize.width - imageDisplaySize.width) / 2,
+                                    (containerSize.height - imageDisplaySize.height) / 2
+                                )
+
+                                val initialSize = min(imageDisplaySize.width, imageDisplaySize.height) * 0.6f
+                                cropRect = CropRect(
+                                    imageOffset.x + (imageDisplaySize.width - initialSize) / 2,
+                                    imageOffset.y + (imageDisplaySize.height - initialSize) / 2,
+                                    initialSize,
+                                    initialSize
+                                )
+                            }
                         }
-
-                        imageOffset = Offset(
-                            (containerSize.width - imageDisplaySize.width) / 2,
-                            (containerSize.height - imageDisplaySize.height) / 2
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    } else if (errorMessage != null) {
+                        Text(
+                            text = errorMessage!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(16.dp)
+                        )
+                    } else if (imageBitmap.value != null) {
+                        Image(
+                            bitmap = imageBitmap.value!!,
+                            contentDescription = "Image to crop",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
                         )
 
-                        // Initialize crop rect to center of image
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragStart = { offset ->
+                                            isDragging = true
+                                            activeHandle = getActiveHandle(offset, cropRect)
+                                        },
+                                        onDragEnd = {
+                                            isDragging = false
+                                            activeHandle = null
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+
+                                            activeHandle?.let { handle ->
+                                                cropRect = updateCropRect(
+                                                    cropRect,
+                                                    handle,
+                                                    dragAmount,
+                                                    imageOffset,
+                                                    imageDisplaySize
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
+                        ) {
+                            drawCropOverlay(
+                                cropRect = cropRect,
+                                imageOffset = imageOffset,
+                                imageSize = imageDisplaySize,
+                                scrimColor = scrimColor,
+                                borderColor = frameColor,
+                                handleColor = handleFillColor,
+                                handleBorderColor = handleStrokeColor
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Control buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalButton(
+                    onClick = {
                         val initialSize = min(imageDisplaySize.width, imageDisplaySize.height) * 0.6f
                         cropRect = CropRect(
                             imageOffset.x + (imageDisplaySize.width - initialSize) / 2,
@@ -161,122 +286,59 @@ fun ImageCropperScreen(imageBitmap: MutableState<ImageBitmap?>, outputImg: Strin
                             initialSize,
                             initialSize
                         )
-                    }
-                }
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            } else if (errorMessage != null) {
-                Text(
-                    text = errorMessage!!,
-                    color = Color(0xFFB00020),
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else if (imageBitmap.value != null) {
-                // Display the image
-                Image(
-                    bitmap = imageBitmap.value!!,
-                    contentDescription = "Image to crop",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
-                )
-
-                // Cropping overlay
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = { offset ->
-                                    isDragging = true
-                                    activeHandle = getActiveHandle(offset, cropRect)
-                                },
-                                onDragEnd = {
-                                    isDragging = false
-                                    activeHandle = null
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-
-                                    activeHandle?.let { handle ->
-                                        cropRect = updateCropRect(
-                                            cropRect,
-                                            handle,
-                                            dragAmount,
-                                            imageOffset,
-                                            imageDisplaySize
-                                        )
-                                    }
-                                }
-                            )
-                        }
+                    },
+                    enabled = imageBitmap.value != null && !isLoading,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    drawCropOverlay(cropRect, imageOffset, imageDisplaySize)
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Reset Crop",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Reset", fontWeight = FontWeight.SemiBold)
+                }
+
+                Button(
+                    onClick = {
+                        imageBitmap.value?.let { bitmap ->
+                            isLoading = true
+                            errorMessage = null
+
+                            try {
+                                val croppedBmp = performCrop(bitmap, cropRect, imageOffset, imageDisplaySize)
+                                croppedImageBitmap = croppedBmp.asImageBitmap()
+                                saveBitmapToFile(context, croppedBmp, outputImg) {
+                                    onCropped()
+                                }
+                            } catch (e: Exception) {
+                                errorMessage = "Failed to crop image: ${e.message}"
+                            } finally {
+                                isLoading = false
+                            }
+                        }
+                    },
+                    enabled = imageBitmap.value != null && !isLoading,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Done,
+                        contentDescription = "Done Crop",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Save Crop", fontWeight = FontWeight.SemiBold)
                 }
             }
-        }
 
-        // Control buttons
-        Row(
-            horizontalArrangement = Arrangement.End,
-        ) {
-            IconButton(
-                onClick = {
-                    // Reset crop to center
-                    val initialSize = min(imageDisplaySize.width, imageDisplaySize.height) * 0.6f
-                    cropRect = CropRect(
-                        imageOffset.x + (imageDisplaySize.width - initialSize) / 2,
-                        imageOffset.y + (imageDisplaySize.height - initialSize) / 2,
-                        initialSize,
-                        initialSize
-                    )
-                },
-                enabled = imageBitmap.value != null && !isLoading,
-                modifier = Modifier.size(50.dp)
-
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Reset Crop"
+            Spacer(
+                Modifier.windowInsetsBottomHeight(
+                    WindowInsets.systemBars
                 )
-            }
-
-            Spacer(modifier = Modifier.size(16.dp))
-            IconButton(
-                onClick = {
-                    imageBitmap.value?.let { bitmap ->
-                        isLoading = true
-                        errorMessage = null
-
-                        try {
-                            val croppedBmp = performCrop(bitmap, cropRect, imageOffset, imageDisplaySize)
-                            croppedImageBitmap = croppedBmp.asImageBitmap()
-                            saveBitmapToFile(context, croppedBmp, outputImg){
-                                onCropped()
-                            }
-                        } catch (e: Exception) {
-                            errorMessage = "Failed to crop image: ${e.message}"
-                        } finally {
-                            isLoading = false
-                        }
-                    }
-                },
-                enabled = imageBitmap.value != null && !isLoading,
-                modifier = Modifier.size(50.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Done,
-                    contentDescription = "Done Crop",
-                )
-            }
-
-        }
-
-        Spacer(
-            Modifier.windowInsetsBottomHeight(
-                WindowInsets.systemBars
             )
-        )
+        }
     }
 }
 
@@ -285,23 +347,19 @@ fun ImageCropperScreen(imageBitmap: MutableState<ImageBitmap?>, outputImg: Strin
  */
 fun getActiveHandle(touchPoint: Offset, cropRect: CropRect): HandleType? {
     val handles = cropRect.getHandles()
-    val touchRadius = 40f // Generous touch area
+    val touchRadius = 40f
 
-    // Check if touching inside crop rect for moving
     val cropRectArea = cropRect.toRect()
     if (cropRectArea.contains(touchPoint)) {
-        // Check if it's close to any handle first
         for (handle in handles) {
             val distance = (touchPoint - handle.position - Offset(12f, 12f)).getDistance()
             if (distance <= touchRadius) {
                 return handle.type
             }
         }
-        // If not on a handle, return move
         return HandleType.MOVE
     }
 
-    // Check handles even outside crop rect
     for (handle in handles) {
         val handleCenter = handle.position + Offset(12f, 12f)
         val distance = (touchPoint - handleCenter).getDistance()
@@ -434,15 +492,18 @@ fun updateCropRect(
 fun DrawScope.drawCropOverlay(
     cropRect: CropRect,
     imageOffset: Offset,
-    imageSize: Size
+    imageSize: Size,
+    scrimColor: Color = Color.Black.copy(alpha = 0.6f),
+    borderColor: Color = Color.White,
+    handleColor: Color = Color.White,
+    handleBorderColor: Color = Color.Gray
 ) {
     val imageRect = Rect(imageOffset, imageSize)
 
-    // Draw dark overlay outside crop area
     // Top
     if (cropRect.y > imageRect.top) {
         drawRect(
-            color = Color(0xFF000000).copy(alpha = 0.6f),
+            color = scrimColor,
             topLeft = imageRect.topLeft,
             size = Size(imageRect.width, cropRect.y - imageRect.top)
         )
@@ -451,7 +512,7 @@ fun DrawScope.drawCropOverlay(
     // Bottom
     if (cropRect.y + cropRect.height < imageRect.bottom) {
         drawRect(
-            color = Color(0xFF000000).copy(alpha = 0.6f),
+            color = scrimColor,
             topLeft = Offset(imageRect.left, cropRect.y + cropRect.height),
             size = Size(imageRect.width, imageRect.bottom - (cropRect.y + cropRect.height))
         )
@@ -459,31 +520,30 @@ fun DrawScope.drawCropOverlay(
 
     // Left
     drawRect(
-        color = Color(0xFF000000).copy(alpha = 0.6f),
+        color = scrimColor,
         topLeft = Offset(imageRect.left, cropRect.y),
         size = Size(cropRect.x - imageRect.left, cropRect.height)
     )
 
     // Right
     drawRect(
-        color = Color(0xFF000000).copy(alpha = 0.6f),
+        color = scrimColor,
         topLeft = Offset(cropRect.x + cropRect.width, cropRect.y),
         size = Size(imageRect.right - (cropRect.x + cropRect.width), cropRect.height)
     )
 
-    // Draw crop rectangle border
+    // Crop rectangle border
     drawRect(
-        color = Color(0xFFFFFFFF),
+        color = borderColor,
         topLeft = Offset(cropRect.x, cropRect.y),
         size = Size(cropRect.width, cropRect.height),
         style = Stroke(width = 3f)
     )
 
-    // Draw grid lines (rule of thirds)
-    val gridColor = Color.White.copy(alpha = 0.7f)
+    // Grid lines (rule of thirds)
+    val gridColor = borderColor.copy(alpha = 0.55f)
     val strokeWidth = 1f
 
-    // Vertical lines
     for (i in 1..2) {
         val x = cropRect.x + (cropRect.width * i / 3)
         drawLine(
@@ -494,7 +554,6 @@ fun DrawScope.drawCropOverlay(
         )
     }
 
-    // Horizontal lines
     for (i in 1..2) {
         val y = cropRect.y + (cropRect.height * i / 3)
         drawLine(
@@ -505,21 +564,17 @@ fun DrawScope.drawCropOverlay(
         )
     }
 
-    // Draw handles
+    // Handles
     val handles = cropRect.getHandles()
     for (handle in handles) {
         val handleSize = 24f
-        val handleColor = Color.White
-        val handleBorderColor = Color.Gray
 
-        // Handle background
         drawRect(
             color = handleColor,
             topLeft = handle.position,
             size = Size(handleSize, handleSize)
         )
 
-        // Handle border
         drawRect(
             color = handleBorderColor,
             topLeft = handle.position,
@@ -540,11 +595,9 @@ fun performCrop(
 ): Bitmap {
     val originalBitmap = imageBitmap.asAndroidBitmap()
 
-    // Calculate scaling factors
     val scaleX = originalBitmap.width.toFloat() / imageDisplaySize.width
     val scaleY = originalBitmap.height.toFloat() / imageDisplaySize.height
 
-    // Convert crop coordinates to original image coordinates
     val cropX = ((cropRect.x - imageOffset.x) * scaleX).toInt().coerceAtLeast(0)
     val cropY = ((cropRect.y - imageOffset.y) * scaleY).toInt().coerceAtLeast(0)
     val cropWidth = (cropRect.width * scaleX).toInt()
@@ -564,7 +617,7 @@ fun performCrop(
 /**
  * Saves a Bitmap to a file in the app's internal storage.
  */
-fun saveBitmapToFile(context: Context, bitmap: Bitmap, filename: String, onDone: ()-> Unit) {
+fun saveBitmapToFile(context: Context, bitmap: Bitmap, filename: String, onDone: () -> Unit) {
     val file = File(context.filesDir, filename)
     try {
         FileOutputStream(file).use { out ->
@@ -573,7 +626,6 @@ fun saveBitmapToFile(context: Context, bitmap: Bitmap, filename: String, onDone:
         onDone()
     } catch (e: IOException) {
         e.printStackTrace()
-        // Handle error appropriately
         throw e
     }
 }

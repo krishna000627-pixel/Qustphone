@@ -604,8 +604,8 @@ private fun MocksTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                         )
                         Button(
                             onClick = {
-                                val obt = obtained.toFloatOrNull() ?: return@Button
-                                val tot = total.toFloatOrNull()?.takeIf { it > 0f } ?: return@Button
+                                val obt = obtained.toIntOrNull() ?: return@Button
+                                val tot = total.toIntOrNull()?.takeIf { it > 0 } ?: return@Button
                                 vm.addMockScore(
                                     MockTestScore(
                                         id = UUID.randomUUID().toString(),
@@ -640,7 +640,7 @@ private fun MocksTab(vm: StudyTrackerViewModel, refreshKey: Int) {
             }
         } else {
             items(info.studyMockScores.reversed(), key = { it.id }) { score ->
-                val pct = if (score.totalMarks > 0f) (score.obtainedMarks / score.totalMarks) * 100f else 0f
+                val pct = if (score.totalMarks > 0) (score.obtainedMarks.toFloat() / score.totalMarks.toFloat()) * 100f else 0f
                 val badgeColor = when {
                     pct >= 80f -> Color(0xFF2E7D32)
                     pct >= 60f -> cs.primary
@@ -659,7 +659,7 @@ private fun MocksTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                                 Text(score.date, fontSize = 11.sp, color = cs.onSurfaceVariant)
                             }
                             SettingsBadge(
-                                text = "${String.format("%.0f", score.obtainedMarks)}/${String.format("%.0f", score.totalMarks)} (${String.format("%.1f", pct)}%)",
+                                text = "${score.obtainedMarks}/${score.totalMarks} (${String.format("%.1f", pct)}%)",
                                 color = badgeColor
                             )
                             IconButton(onClick = { vm.removeMockScore(score.id) }) {

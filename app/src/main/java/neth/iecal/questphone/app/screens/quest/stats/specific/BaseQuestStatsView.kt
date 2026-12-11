@@ -76,6 +76,10 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toLocalDateTime
 import neth.iecal.questphone.R
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
+import neth.iecal.questphone.app.screens.etc.SettingsSectionHeader
+import neth.iecal.questphone.app.screens.etc.SettingsTopBar
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.StatsRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
@@ -333,8 +337,11 @@ fun BaseQuestStatsView(
             )
 
             SettingsSectionHeader("Completion History")
+            val successfulJavaDates = remember(successfulDates) {
+                successfulDates.map { LocalDate.of(it.year, it.monthNumber, it.dayOfMonth) }.toSet()
+            }
             CalendarSection(
-                questStats = successfulDates.toSet(),
+                questStats = successfulJavaDates,
                 onShowFullCalendar = { viewModel.showCalendarDialog() }
             )
 
@@ -373,8 +380,11 @@ fun BaseQuestStatsView(
         }
 
         if (showCalendarDialog) {
+            val successfulJavaDatesDialog = remember(successfulDates) {
+                successfulDates.map { LocalDate.of(it.year, it.monthNumber, it.dayOfMonth) }.toSet()
+            }
             CalendarDialog(
-                successfulDates = successfulDates.toSet(),
+                successfulDates = successfulJavaDatesDialog,
                 currentYearMonth = remember { mutableStateOf(currentYearMonth) },
                 onDismiss = { viewModel.hideCalendarDialog() }
             )

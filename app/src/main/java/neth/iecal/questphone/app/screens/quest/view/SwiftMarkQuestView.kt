@@ -14,6 +14,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import neth.iecal.questphone.app.screens.etc.SettingsSectionHeader
+import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -58,26 +67,24 @@ fun SwiftMarkQuestView(
     commonQuestInfo: CommonQuestInfo,
     viewModel: SwiftMarkQuestViewVModel = hiltViewModel()
 ) {
-
+    val cs = MaterialTheme.colorScheme
     val isQuestComplete by viewModel.isQuestComplete.collectAsState()
     val isInTimeRange by viewModel.isInTimeRange.collectAsState()
-    val progress by viewModel.progress.collectAsState()
-
-    val activeBoosts by viewModel.activeBoosts.collectAsState()
-
+    val coins by viewModel.coins.collectAsState()
     val scrollState = rememberScrollState()
     val hideStartQuestBtn = isQuestComplete || !isInTimeRange
-    val coins by viewModel.coins.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.setCommonQuest(commonQuestInfo)
     }
+
     Scaffold(
-        Modifier.safeDrawingPadding(),
-        containerColor = LocalCustomTheme.current.getRootColorScheme().surface,
+        modifier = Modifier.safeDrawingPadding(),
+        containerColor = cs.background,
         topBar = {
             TopAppBar(
                 title = {},
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background),
                 actions = {
                     TopBarActions(coins, 0, isCoinsVisible = true)
                 }
@@ -85,88 +92,104 @@ fun SwiftMarkQuestView(
         },
         floatingActionButton = {
             Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if(!isQuestComplete && viewModel.getInventoryItemCount(InventoryItem.QUEST_SKIPPER) > 0){
-                    Image(
-                        painter = painterResource(nethical.questphone.data.R.drawable.quest_skipper),
-                        contentDescription = "use quest skipper",
-                        modifier = Modifier.size(30.dp)
-                            .clickable{
-                                VibrationHelper.vibrate(50)
-                                viewModel.isQuestSkippedDialogVisible.value = true
-                            }
-                    )
-
+                if (!isQuestComplete && viewModel.getInventoryItemCount(InventoryItem.QUEST_SKIPPER) > 0) {
+                    Surface(
+                        onClick = {
+                            VibrationHelper.vibrate(50)
+                            viewModel.isQuestSkippedDialogVisible.value = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f))
+                    ) {
+                        Image(
+                            painter = painterResource(nethical.questphone.data.R.drawable.quest_skipper),
+                            contentDescription = "Use quest skipper",
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .size(26.dp)
+                        )
+                    }
                 }
-                if(!hideStartQuestBtn) {
-                    Spacer(modifier = Modifier.width(15.dp))
+                if (!hideStartQuestBtn) {
                     Button(
                         onClick = {
                             VibrationHelper.vibrate(100)
                             viewModel.saveMarkedQuestToDb()
-                        }
+                        },
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text(text = "Mark as Complete")
+                        Text(text = "Mark as Complete", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-        }) { innerPadding ->
-
+        }
+    ) { innerPadding ->
         QuestSkipperDialog(viewModel)
         Column(
-            modifier = Modifier.padding(innerPadding)
-                .padding(8.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
                 .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = commonQuestInfo.title,
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                textDecoration = if(hideStartQuestBtn) TextDecoration.LineThrough else TextDecoration.None
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = (if (!isQuestComplete) "Reward" else "Next Reward") + ": ${commonQuestInfo.reward} coins + ${
-                        xpToRewardForQuest(
-                            viewModel.level
+            SettingsSectionCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = commonQuestInfo.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            textDecoration = if (hideStartQuestBtn) TextDecoration.LineThrough else TextDecoration.None,
+                            modifier = Modifier.weight(1f)
                         )
-                    } xp",
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                if(!isQuestComplete && viewModel.isBoosterActive(InventoryItem.XP_BOOSTER)) {
+                        SettingsBadge(
+                            text = when {
+                                isQuestComplete -> "Completed"
+                                !isInTimeRange -> "Outside Window"
+                                else -> "Swift Mark"
+                            },
+                            color = if (isQuestComplete) cs.primary else cs.onSurfaceVariant
+                        )
+                    }
+
+                    val baseXp = xpToRewardForQuest(viewModel.level)
+                    val hasBooster = !isQuestComplete && viewModel.isBoosterActive(InventoryItem.XP_BOOSTER)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsBadge(
+                            text = "+${commonQuestInfo.reward} GC · +$baseXp XP",
+                            color = cs.primary
+                        )
+                        if (hasBooster) {
+                            SettingsBadge(text = "+$baseXp XP Boost", color = smoothYellow)
+                        }
+                    }
+
                     Text(
-                        text = " + ",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Black,
-                        color = smoothYellow
-                    )
-                    Image(painter = painterResource( InventoryItem.XP_BOOSTER.icon),
-                        contentDescription = InventoryItem.XP_BOOSTER.simpleName,
-                        Modifier.size(20.dp))
-                    Text(
-                        text = " ${
-                            xpToRewardForQuest(
-                                viewModel.level
-                            )
-                        } xp",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Black,
-                        color = smoothYellow
+                        text = "Window: ${formatHour(commonQuestInfo.time_range[0])} - ${formatHour(commonQuestInfo.time_range[1])}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
                     )
                 }
             }
 
-            Text(
-                text = "Time: ${formatHour(commonQuestInfo.time_range[0])} to ${
-                    formatHour(
-                        commonQuestInfo.time_range[1]
-                    )
-                }",
-                style = MaterialTheme.typography.bodyLarge
-            )
+            if (commonQuestInfo.instructions.isNotBlank()) {
+                SettingsSectionHeader("Instructions")
+                SettingsSectionCard {
+                    MdPad(commonQuestInfo)
+                }
+            }
 
-            MdPad(commonQuestInfo)
+            Spacer(Modifier.height(80.dp))
         }
     }
 }

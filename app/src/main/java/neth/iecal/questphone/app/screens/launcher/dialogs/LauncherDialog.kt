@@ -3,9 +3,10 @@ package neth.iecal.questphone.app.screens.launcher.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
@@ -28,20 +29,21 @@ fun LauncherDialog(
     areHardLockQuestsPresent: Boolean = false
 ) {
     val navController = rememberNavController()
+    val scrim = MaterialTheme.colorScheme.scrim
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
-            dismissOnClickOutside = false  // full-screen — don't dismiss on outside tap
+            dismissOnClickOutside = false
         )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF000000).copy(alpha = 0.6f)),
-            contentAlignment = androidx.compose.ui.Alignment.Center
+                .background(scrim.copy(alpha = 0.65f)),
+            contentAlignment = Alignment.Center
         ) {
             NavHost(
                 navController = navController,

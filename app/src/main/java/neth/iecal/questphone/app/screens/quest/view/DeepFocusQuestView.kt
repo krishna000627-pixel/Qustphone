@@ -28,6 +28,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import neth.iecal.questphone.app.screens.etc.SettingsSectionHeader
+import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -181,117 +189,102 @@ fun DeepFocusQuestView(
     commonQuestInfo: CommonQuestInfo,
     viewModel: DeepFocusQuestViewVM = hiltViewModel()
 ) {
+    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val isInTimeRange by viewModel.isInTimeRange.collectAsState()
-
     val isQuestComplete by viewModel.isQuestComplete.collectAsState()
     val isQuestRunning by viewModel.isQuestRunning.collectAsState()
     val timerActive by viewModel.isTimerActive.collectAsState()
     val progress by viewModel.progress.collectAsState()
     val coins by viewModel.coins.collectAsState()
-    val activeBoosts by viewModel.activeBoosts.collectAsState()
+    val duration by viewModel.focusDuration.collectAsState()
 
     val questKey = commonQuestInfo.title.replace(" ", "_").lowercase()
     val startTimeKey = KEY_START_TIME + questKey
     val pausedElapsedKey = KEY_PAUSED_ELAPSED + questKey
-
-    val duration by viewModel.focusDuration.collectAsState()
-
     val isHideStartButton = isQuestComplete || isQuestRunning || !isInTimeRange
-
     val scrollState = rememberScrollState()
-    // Observe app lifecycle for notification management
 
     LaunchedEffect(Unit) {
         viewModel.setCommonQuest(commonQuestInfo)
         viewModel.setDeepFocus()
     }
 
-    // Handle the timer - use timerActive state to trigger/stop
     LaunchedEffect(timerActive) {
         if (timerActive) {
-            // Get the start time from SharedPreferences or use current time if not found
             val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-
-            // Get saved values or use defaults
             val savedStartTime = prefs.getLong(startTimeKey, 0L)
             val pausedElapsed = prefs.getLong(pausedElapsedKey, 0L)
-
             val startTime = if (savedStartTime == 0L) {
-                // First time starting the timer
                 val newStartTime = System.currentTimeMillis() - pausedElapsed
                 prefs.edit { putLong(startTimeKey, newStartTime) }
                 newStartTime
-            } else {
-                // Resuming existing timer
-                savedStartTime
-            }
+            } else savedStartTime
 
-            // Update progress continually
             while (progress < 1f) {
-                val currentTime = System.currentTimeMillis()
-                val elapsedTime = currentTime - startTime
+                val elapsedTime = System.currentTimeMillis() - startTime
                 viewModel.progress.value = (elapsedTime / duration.toFloat()).coerceIn(0f, 1f)
-
-
-                delay(1000) // Update every second instead of 100ms to reduce battery usage
+                delay(1000)
             }
         }
     }
+
     LaunchedEffect(progress) {
         if (progress >= 1f && isQuestRunning) {
             viewModel.onDeepFocusComplete()
         }
     }
 
-    // Save state when leaving the composition
     DisposableEffect(Unit) {
-        onDispose {
-            viewModel.saveState()
-        }
+        onDispose { viewModel.saveState() }
     }
 
-    // Prevent back navigation when quest is running
     BackHandler(isQuestRunning) {}
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        containerColor = LocalCustomTheme.current.getRootColorScheme().surface,
+        containerColor = cs.background,
         floatingActionButton = {
             Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(
-                    bottom = WindowInsets.navigationBars.asPaddingValues()
-                        .calculateBottomPadding() + 8.dp
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
                 )
             ) {
                 if (!isQuestComplete && viewModel.getInventoryItemCount(InventoryItem.QUEST_SKIPPER) > 0) {
-                    Image(
-                        painter = painterResource(nethical.questphone.data.R.drawable.quest_skipper),
-                        contentDescription = "use quest skipper",
-                        modifier = Modifier.size(30.dp)
-                            .clickable {
-                                VibrationHelper.vibrate(50)
-                                viewModel.isQuestSkippedDialogVisible.value = true
-                            }
-                    )
-
+                    Surface(
+                        onClick = {
+                            VibrationHelper.vibrate(50)
+                            viewModel.isQuestSkippedDialogVisible.value = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f))
+                    ) {
+                        Image(
+                            painter = painterResource(nethical.questphone.data.R.drawable.quest_skipper),
+                            contentDescription = "Use quest skipper",
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .size(26.dp)
+                        )
+                    }
                 }
                 if (!isHideStartButton) {
-                    Spacer(modifier = Modifier.width(15.dp))
                     Button(
                         onClick = {
                             VibrationHelper.vibrate(100)
                             viewModel.startQuest()
-                        }
+                        },
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text(text = "Start Focusing")
+                        Text(text = "Start Focusing", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-        }) { innerPadding ->
-
+        }
+    ) { innerPadding ->
         if (isQuestRunning && progress < 1f || isQuestComplete) {
             LocalCustomTheme.current.DeepFocusThemeObjects(
                 innerPadding,
@@ -305,122 +298,144 @@ fun DeepFocusQuestView(
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.padding(WindowInsets.statusBarsIgnoringVisibility.asPaddingValues())) {
                 TopBarActions(coins, 0, isCoinsVisible = true)
-            Column(
+
+                Column(
                     modifier = Modifier
-                        .padding(8.dp)
+                        .fillMaxSize()
                         .verticalScroll(scrollState)
-
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-
-                    Text(
-                        text = commonQuestInfo.title,
-                        textDecoration = if (!isInTimeRange) TextDecoration.LineThrough else TextDecoration.None,
-                        style = MaterialTheme.typography.headlineLarge.copy(),
-                    )
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = (if (!isQuestComplete) "Reward" else "Next Reward") + ": ${commonQuestInfo.reward} coins + ${
-                                xpToRewardForQuest(
-                                    viewModel.level
+                    SettingsSectionCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = commonQuestInfo.title,
+                                    textDecoration = if (!isInTimeRange) TextDecoration.LineThrough else TextDecoration.None,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurface,
+                                    modifier = Modifier.weight(1f)
                                 )
-                            } xp",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        if (!isQuestComplete && viewModel.isBoosterActive(InventoryItem.XP_BOOSTER)) {
+                                SettingsBadge(
+                                    text = when {
+                                        isQuestComplete -> "Completed"
+                                        isQuestRunning -> "Active"
+                                        !isInTimeRange -> "Outside Window"
+                                        else -> "${duration / 60_000}m"
+                                    },
+                                    color = if (isQuestComplete || isQuestRunning) cs.primary else cs.onSurfaceVariant
+                                )
+                            }
+
+                            val baseXp = xpToRewardForQuest(viewModel.level)
+                            val hasBooster = !isQuestComplete && viewModel.isBoosterActive(InventoryItem.XP_BOOSTER)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SettingsBadge(
+                                    text = "+${commonQuestInfo.reward} GC · +$baseXp XP",
+                                    color = cs.primary
+                                )
+                                if (hasBooster) {
+                                    SettingsBadge(text = "+$baseXp XP Boost", color = smoothYellow)
+                                }
+                            }
+
                             Text(
-                                text = " + ",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Black,
-                                color = smoothYellow
+                                text = "Window: ${formatHour(commonQuestInfo.time_range[0])} - ${formatHour(commonQuestInfo.time_range[1])}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
                             )
-                            Image(
-                                painter = painterResource(InventoryItem.XP_BOOSTER.icon),
-                                contentDescription = InventoryItem.XP_BOOSTER.simpleName,
-                                Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = " ${
-                                    xpToRewardForQuest(
-                                        viewModel.level
+
+                            if (isQuestRunning && progress < 1f) {
+                                val remainingSeconds = ((duration * (1 - progress)) / 1000).toInt()
+                                val minutes = remainingSeconds / 60
+                                val seconds = remainingSeconds % 60
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Remaining", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                                        Text(
+                                            text = "$minutes:${seconds.toString().padStart(2, '0')}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Black,
+                                            color = cs.primary
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { progress.coerceIn(0f, 1f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(7.dp)
+                                            .clip(RoundedCornerShape(50)),
+                                        color = cs.primary,
+                                        trackColor = cs.surfaceContainerHighest
                                     )
-                                } xp",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Black,
-                                color = smoothYellow
-                            )
+                                }
+                            }
                         }
                     }
-
-
-                    Text(
-                        text = "Time: ${formatHour(commonQuestInfo.time_range[0])} to ${
-                            formatHour(
-                                commonQuestInfo.time_range[1]
-                            )
-                        }",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    // Show remaining time
-                    if (isQuestRunning && progress < 1f) {
-                        val remainingSeconds = ((duration * (1 - progress)) / 1000).toInt()
-                        val minutes = remainingSeconds / 60
-                        val seconds = remainingSeconds % 60
-
-                        Text(
-                            text = "Remaining: $minutes:${seconds.toString().padStart(2, '0')}",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-
-                    Text(
-                        text = if (!isQuestComplete) "Duration: ${duration / 60_000}m" else "Next Duration: ${duration / 60_000}m",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
 
                     val pm = context.packageManager
                     val apps = viewModel.deepFocus.unrestrictedApps.mapNotNull { packageName ->
                         try {
-                            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0))
-                                .toString() to packageName
+                            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() to packageName
                         } catch (_: PackageManager.NameNotFoundException) {
                             null
                         }
                     }
 
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 8.dp)
-                    ) {
-                        Text(
-                            text = "Unrestricted Apps: ",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        )
-                        apps.forEach { (appName, packageName) ->
-                            Text(
-                                text = "$appName, ",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .clickable {
+                    if (apps.isNotEmpty()) {
+                        SettingsSectionHeader("Allowed Apps During Focus")
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            apps.forEach { (appName, packageName) ->
+                                Surface(
+                                    onClick = {
                                         val intent = pm.getLaunchIntentForPackage(packageName)
                                         intent?.let { context.startActivity(it) }
-                                    }
-                            )
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = cs.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
+                                ) {
+                                    Text(
+                                        text = appName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = cs.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
+                    if (commonQuestInfo.instructions.isNotBlank()) {
+                        SettingsSectionHeader("Instructions")
+                        SettingsSectionCard {
+                            MdPad(commonQuestInfo)
+                        }
+                    }
 
-                    MdPad(commonQuestInfo)
-                    Spacer(Modifier.size(1.dp).padding(
-                            bottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues()
-                                .calculateBottomPadding() * 2
-                            ))
+                    Spacer(
+                        Modifier.height(
+                            WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues()
+                                .calculateBottomPadding() + 80.dp
+                        )
+                    )
                 }
             }
         }
-
     }
-
 }

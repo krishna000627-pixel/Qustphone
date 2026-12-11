@@ -4,8 +4,10 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,15 +16,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,8 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.AndroidViewModel
@@ -44,23 +50,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.core.services.AppBlockerServiceInfo
 import neth.iecal.questphone.core.services.INTENT_ACTION_REFRESH_APP_BLOCKER
-import neth.iecal.questphone.backed.repositories.UserRepository
 import nethical.questphone.core.core.utils.managers.reloadApps
 import nethical.questphone.core.core.utils.managers.sendRefreshRequest
 import nethical.questphone.data.AppInfo
 import javax.inject.Inject
 
-enum class SelectAppsModes{
+enum class SelectAppsModes {
     ALLOW_ADD, // only allow adding one app, block removing any apps
     ALLOW_REMOVE, // only allow removing one app, block adding any app
     ALLOW_ADD_AND_REMOVE, // no restrictions
     SELECT_STUDY_APPS // for selecting study apps
 }
+
 @HiltViewModel
-class SelectAppsViewModel @Inject constructor (application: Application,
-                                               private val userRepository: UserRepository) : AndroidViewModel(application) {
+class SelectAppsViewModel @Inject constructor(
+    application: Application,
+    private val userRepository: UserRepository
+) : AndroidViewModel(application) {
 
     private val context: Context get() = getApplication<Application>().applicationContext
 
@@ -114,7 +124,7 @@ class SelectAppsViewModel @Inject constructor (application: Application,
         } else {
             userRepository.updateBlockedAppsSet(selectedApps.value)
         }
-        Log.d("Saving apps list",selectedApps.toString())
+        Log.d("Saving apps list", selectedApps.toString())
         sendRefreshRequest(context, INTENT_ACTION_REFRESH_APP_BLOCKER)
         AppBlockerServiceInfo.appBlockerService?.loadLockedApps()
     }
@@ -123,6 +133,7 @@ class SelectAppsViewModel @Inject constructor (application: Application,
         _selectedApps.value = emptySet()
         saveToPrefs(mode)
     }
+
     fun addApp(packageName: String, mode: SelectAppsModes) {
         if (!_selectedApps.value.contains(packageName)) {
             val updated = _selectedApps.value.toMutableSet().apply { add(packageName) }
@@ -138,19 +149,19 @@ class SelectAppsViewModel @Inject constructor (application: Application,
             saveToPrefs(mode)
         }
     }
-
 }
 
-
 @Composable
-fun SelectApps(selectAppsModes: SelectAppsModes = SelectAppsModes.ALLOW_ADD_AND_REMOVE, viewModel: SelectAppsViewModel = hiltViewModel(),) {
-
+fun SelectApps(
+    selectAppsModes: SelectAppsModes = SelectAppsModes.ALLOW_ADD_AND_REMOVE,
+    viewModel: SelectAppsViewModel = hiltViewModel()
+) {
     val context = LocalContext.current
 
     val apps by viewModel.apps.collectAsState()
     val selectedApps by viewModel.selectedApps.collectAsState()
 
-    androidx.compose.runtime.LaunchedEffect(selectAppsModes) {
+    LaunchedEffect(selectAppsModes) {
         viewModel.init(selectAppsModes)
     }
 
@@ -159,16 +170,14 @@ fun SelectApps(selectAppsModes: SelectAppsModes = SelectAppsModes.ALLOW_ADD_AND_
         if (searchQuery.isBlank()) apps
         else apps.filter {
             it.name.contains(searchQuery, ignoreCase = true) ||
-                    it.packageName.contains(searchQuery, ignoreCase = true)
+                it.packageName.contains(searchQuery, ignoreCase = true)
         }
     }
-    // the one special app that was added for ALLOW_ADD or ALLOW_REMOVE mode. is not used for the third mode
     var specialChosenApp by remember { mutableStateOf<String?>(null) }
-
 
     val sp = context.getSharedPreferences("distractions", Context.MODE_PRIVATE)
 
-    fun saveToBlocker(){
+    fun saveToBlocker() {
         sp.edit { putStringSet("distracting_apps", selectedApps.toSet()) }
         sendRefreshRequest(context, INTENT_ACTION_REFRESH_APP_BLOCKER)
         AppBlockerServiceInfo.appBlockerService?.loadLockedApps()
@@ -205,102 +214,139 @@ fun SelectApps(selectAppsModes: SelectAppsModes = SelectAppsModes.ALLOW_ADD_AND_
             }
         }
         saveToBlocker()
-
     }
 
     Column(
         modifier = Modifier
-            .padding(16.dp)
-            .fillMaxSize(),
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Spacer(modifier = Modifier.height(56.dp))
 
-        Spacer(modifier = Modifier.height(80.dp))
+        SettingsBadge(
+            text = "${selectedApps.size} SELECTED",
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
-            text = if (selectAppsModes == SelectAppsModes.SELECT_STUDY_APPS) "Select Study Apps" else "Select Distractions",
-            fontSize = 28.sp,
+            text = if (selectAppsModes == SelectAppsModes.SELECT_STUDY_APPS) {
+                "Select Study Apps"
+            } else {
+                "Select Distractions"
+            },
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 24.dp)
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
         )
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = if (selectAppsModes == SelectAppsModes.SELECT_STUDY_APPS) "These apps will earn you distraction time (10:1 ratio)" else "These might be social media or games..",
-            fontSize = 16.sp,
+            text = if (selectAppsModes == SelectAppsModes.SELECT_STUDY_APPS) {
+                "These apps earn you distraction time at a 10:1 ratio."
+            } else {
+                "Choose social media, games, or other distracting apps to limit."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 24.dp)
+            modifier = Modifier.padding(horizontal = 12.dp)
         )
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search apps...") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Search"
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(
+                            imageVector = Icons.Default.Clear,
+                            contentDescription = "Clear search"
+                        )
+                    }
+                }
+            },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-                item {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it},
-                        label = { Text("Search Apps") },
-                        placeholder = { Text("Type app name...") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search"
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = "Clear search"
-                                    )
-                                }
-                            }
-                        },
+            items(filteredApps, key = { it.packageName }) { (appName, packageName) ->
+                val isSelected = selectedApps.contains(packageName)
+                val isEnabled = when (selectAppsModes) {
+                    SelectAppsModes.ALLOW_ADD -> {
+                        (specialChosenApp == null && !isSelected) || specialChosenApp == packageName
+                    }
+                    SelectAppsModes.ALLOW_REMOVE -> {
+                        (specialChosenApp == null && isSelected) || specialChosenApp == packageName
+                    }
+                    SelectAppsModes.ALLOW_ADD_AND_REMOVE, SelectAppsModes.SELECT_STUDY_APPS -> true
+                }
+
+                Surface(
+                    onClick = { if (isEnabled) handleAppSelection(packageName) },
+                    enabled = isEnabled,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                        singleLine = true
-                    )
-                }
-            items(filteredApps) { (appName, packageName) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            handleAppSelection(packageName)
-                        }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val isSelected = selectedApps.contains(packageName)
-
-                    val isEnabled = when(selectAppsModes) {
-                        SelectAppsModes.ALLOW_ADD -> {
-                            (specialChosenApp == null && !isSelected) || specialChosenApp == packageName
-                        }
-                        SelectAppsModes.ALLOW_REMOVE -> {
-                            (specialChosenApp == null && isSelected) || specialChosenApp == packageName
-                        }
-                        SelectAppsModes.ALLOW_ADD_AND_REMOVE, SelectAppsModes.SELECT_STUDY_APPS -> {
-                            true
-                        }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isSelected,
+                            enabled = isEnabled,
+                            onCheckedChange = { handleAppSelection(packageName) }
+                        )
+                        Text(
+                            text = appName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isEnabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 6.dp, end = 8.dp)
+                        )
                     }
-
-                    Checkbox(
-                        checked = isSelected,
-                        enabled = isEnabled,
-                        onCheckedChange = { _ ->
-                            handleAppSelection(packageName)
-                        }
-                    )
-                    Text(
-                        text = appName,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
                 }
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,8 @@ import dev.jeziellago.compose.markdowntext.MarkdownText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
 import nethical.questphone.core.core.utils.ScreenUsageStatsHelper
 import nethical.questphone.core.core.utils.VibrationHelper
 
@@ -49,28 +52,26 @@ fun CalculateLifeStats() {
     val animatedNumber by animateFloatAsState(
         targetValue = if (startNumberAnimation) yearsScrolled else 0f,
         animationSpec = spring(
-            dampingRatio = 0.4f, // Lower ratio = more bounce
-            stiffness = 50f      // How stiff the "spring" is
+            dampingRatio = 0.4f,
+            stiffness = 50f
         ),
         label = "numberAnimation"
     )
 
     val statsPref = context.getSharedPreferences("onboard_stats", Context.MODE_PRIVATE)
+    var isShown by remember { mutableStateOf(statsPref.contains("is_shown")) }
 
-    var isShown by remember {  mutableStateOf(statsPref.contains("is_shown"))}
     LaunchedEffect(Unit) {
-        // Perform heavy calculation off the main thread
         val calculatedYears = withContext(Dispatchers.IO) {
             val stats = ScreenUsageStatsHelper(context).getStatsForLast7Days()
             var total7Days = 0.1
             stats.forEach { total7Days += it.totalTime / (1000 * 60 * 60) }
-            // Assuming a default age of 18 for this calculation
             yearsLost(total7Days, 18).toFloat()
         }
 
         yearsScrolled = calculatedYears
 
-        delay(500) // A small delay for dramatic effect before starting
+        delay(500)
         startNumberAnimation = true
 
         delay(1200)
@@ -79,41 +80,65 @@ fun CalculateLifeStats() {
     }
 
     LaunchedEffect(animatedNumber) {
-        if(!isShown){
+        if (!isShown) {
             VibrationHelper.vibrate(100)
         }
     }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = "%.1f".format(animatedNumber),
-            style = MaterialTheme.typography.displayLarge,
-            fontWeight = FontWeight.Black
-        )
-
-
-        AnimatedVisibility(
-            visible = showFadingText,
-            enter = fadeIn(animationSpec = tween(1000, easing = LinearEasing)) + expandVertically(animationSpec = tween(1000, easing = LinearEasing))
+        SettingsSectionCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorder = true
         ) {
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                SettingsBadge(
+                    text = "LIFETIME PROJECTION",
+                    color = MaterialTheme.colorScheme.error
+                )
+
                 Text(
-                    text = "YEARS",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    text = "%.1f".format(animatedNumber),
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.primary
                 )
-                Spacer(Modifier.height(16.dp))
-                MarkdownText(
-                    markdown = "over the span of the next **54 years** if you don't fix your habits TODAY!\n(Based on your screen time the last 7 days)",
-                    style = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center, fontWeight = FontWeight.Light),
-                )
+
+                AnimatedVisibility(
+                    visible = showFadingText,
+                    enter = fadeIn(animationSpec = tween(1000, easing = LinearEasing)) +
+                        expandVertically(animationSpec = tween(1000, easing = LinearEasing))
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "YEARS",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        MarkdownText(
+                            markdown = "over the span of the next **54 years** if you don't fix your habits TODAY!\n(Based on your screen time over the last 7 days)",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
