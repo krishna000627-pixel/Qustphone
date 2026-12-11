@@ -1,26 +1,26 @@
 package neth.iecal.questphone.app.screens.game
 
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,30 +30,33 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import neth.iecal.questphone.app.screens.etc.SettingsSectionCard
+import neth.iecal.questphone.app.screens.etc.SettingsSectionHeader
+import neth.iecal.questphone.app.screens.etc.SettingsTopBar
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
 import nethical.questphone.core.core.utils.getCurrentDate
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.temporal.IsoFields
 import javax.inject.Inject
 
 data class BossData(
     val name: String,
-    val emoji: String,
+    val emoji: String = "",
     val description: String,
     val hpMax: Int,
-    val reward: Int,         // coins
+    val reward: Int,
     val xpReward: Int,
-    val penaltyCoins: Int    // coins lost on defeat
+    val penaltyCoins: Int
 )
 
 private val BOSSES = listOf(
-    BossData("The Procrastinator", "🐉", "A dragon that feeds on your wasted hours. Slay it by completing all quests this week.", 100, 500, 300, 150),
-    BossData("Shadow of Distraction", "👁", "An eye that watches you scroll. Close it by hitting your screen time limit every day.", 120, 600, 350, 180),
-    BossData("The Sloth King", "🦥", "Rules the kingdom of laziness. Defeat him by maintaining your streak all 7 days.", 80, 400, 250, 100),
-    BossData("Exam Demon", "💀", "Emerges before every test. Beat him by completing all study quests this week.", 150, 700, 400, 200),
-    BossData("The Midnight Owl", "🦉", "Drains your sleep. Defeat by finishing all quests before 9 PM every day.", 90, 450, 280, 120),
+    BossData("The Procrastinator", "", "Feeds on wasted hours. Slay it by completing all quests this week.", 100, 500, 300, 150),
+    BossData("Shadow of Distraction", "", "Watches you scroll. Close it by hitting your screen time limit every day.", 120, 600, 350, 180),
+    BossData("The Sloth King", "", "Rules over inertia. Defeat him by maintaining your streak all 7 days.", 80, 400, 250, 100),
+    BossData("Exam Demon", "", "Emerges before every test. Beat him by completing all study quests this week.", 150, 700, 400, 200),
+    BossData("The Midnight Owl", "", "Drains your sleep. Defeat by finishing all quests before 9 PM every day.", 90, 450, 280, 120),
 )
 
 @HiltViewModel
@@ -86,7 +89,6 @@ class BossBattleViewModel @Inject constructor(
         val u = userRepository.userInfo
         val thisWeek = getIsoWeek()
 
-        // Pick a boss deterministically by week number
         val weekNum = LocalDate.now().get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
         val boss = BOSSES[weekNum % BOSSES.size]
         _boss.value = boss
@@ -102,7 +104,6 @@ class BossBattleViewModel @Inject constructor(
         _questsTotal.value = todayQuests.size
         _questsCompleted.value = completedToday
 
-        // HP decreases as you complete quests: each quest removes hpMax/total HP
         val dmgPerQuest = if (todayQuests.isNotEmpty()) boss.hpMax / todayQuests.size else 0
         val currentHp = (boss.hpMax - (completedToday * dmgPerQuest)).coerceAtLeast(0)
         _bossHp.value = currentHp
@@ -117,7 +118,7 @@ class BossBattleViewModel @Inject constructor(
         val u = userRepository.userInfo
         u.lastBossBattleWeek = getIsoWeek()
         u.bossDefeatedCount++
-        userRepository.addCoins(boss.reward, "Boss Battle victory — ${boss.name}")
+        userRepository.addCoins(boss.reward, "Boss Battle victory - ${boss.name}")
         userRepository.addXp(boss.xpReward)
         userRepository.saveUserInfo()
         _victory.value = false
@@ -132,9 +133,9 @@ class BossBattleViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BossBattleScreen(navController: NavController, vm: BossBattleViewModel = hiltViewModel()) {
+    val cs = MaterialTheme.colorScheme
     val boss by vm.boss.collectAsState()
     val hp by vm.bossHp.collectAsState()
     val qDone by vm.questsCompleted.collectAsState()
@@ -142,96 +143,107 @@ fun BossBattleScreen(navController: NavController, vm: BossBattleViewModel = hil
     val defeated by vm.alreadyDefeated.collectAsState()
     val victory by vm.victory.collectAsState()
 
-    val hpFraction = if (boss != null) hp.toFloat() / boss!!.hpMax else 1f
+    val hpFraction = if (boss != null && boss!!.hpMax > 0) hp.toFloat() / boss!!.hpMax else 1f
     val hpColor = when {
-        hpFraction > 0.6f -> Color(0xFF4CAF50)
-        hpFraction > 0.3f -> Color(0xFFFF9800)
-        else -> Color(0xFFE53935)
+        hpFraction > 0.6f -> cs.primary
+        hpFraction > 0.3f -> cs.tertiary
+        else -> cs.error
     }
 
-    // Rotating boss animation
-    val rotation = rememberInfiniteTransition(label = "boss")
-    val angle by rotation.animateFloat(
-        initialValue = -5f, targetValue = 5f, label = "swing",
-        animationSpec = infiniteRepeatable(tween(1200, easing = EaseInOutSine), RepeatMode.Reverse)
-    )
-
-    if (victory) {
+    if (victory && boss != null) {
         VictoryDialog(boss = boss!!, onClaim = { vm.claimVictory() })
     }
 
     Scaffold(
+        containerColor = cs.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Weekly Boss", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
-                }
+            SettingsTopBar(
+                title = "Weekly Boss",
+                subtitle = if (defeated) "Defeated this week" else "Active encounter",
+                onBack = { navController.popBackStack() }
             )
         }
     ) { padding ->
         boss?.let { b ->
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
             ) {
                 item {
-                    // Boss card
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFF2A2A2A)
-                        )
-                    ) {
+                    SettingsSectionCard {
                         Column(
-                            Modifier.padding(24.dp).fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Canvas(Modifier.size(100.dp)) {
-                                rotate(angle, pivot = center) {
-                                    drawCircle(Color(0x22FF5722), radius = size.minDimension / 2)
-                                    // glow lines
-                                    repeat(8) { i ->
-                                        val a = i * 45f
-                                        val r = size.minDimension / 2
-                                        drawLine(
-                                            Color(0x44FF5722),
-                                            Offset(center.x, center.y),
-                                            Offset(
-                                                center.x + r * kotlin.math.cos(Math.toRadians(a.toDouble())).toFloat(),
-                                                center.y + r * kotlin.math.sin(Math.toRadians(a.toDouble())).toFloat()
-                                            ),
-                                            strokeWidth = 3f,
-                                            cap = StrokeCap.Round
-                                        )
-                                    }
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(if (defeated) cs.primaryContainer else cs.errorContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (defeated) Icons.Rounded.EmojiEvents else Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = if (defeated) cs.onPrimaryContainer else cs.onErrorContainer,
+                                    modifier = Modifier.size(34.dp)
+                                )
                             }
-                            Text(b.emoji, fontSize = 56.sp)
-                            Text(b.name, fontWeight = FontWeight.Black,
+
+                            Text(
+                                text = b.name,
                                 style = MaterialTheme.typography.headlineSmall,
-                                textAlign = TextAlign.Center)
-                            Text(b.description, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center)
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Text(
+                                text = b.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
 
                             Spacer(Modifier.height(4.dp))
 
-                            // HP bar
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                    Text("BOSS HP", fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp, color = hpColor)
-                                    Text("$hp / ${b.hpMax}", fontSize = 12.sp, color = hpColor)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "BOSS HP",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = hpColor
+                                    )
+                                    Text(
+                                        text = "$hp / ${b.hpMax}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = hpColor
+                                    )
                                 }
                                 LinearProgressIndicator(
                                     progress = { hpFraction },
-                                    modifier = Modifier.fillMaxWidth().height(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(5.dp)),
                                     color = hpColor,
-                                    trackColor = Color(0xFF2A2A2A),
+                                    trackColor = cs.surfaceContainerHighest,
                                     strokeCap = StrokeCap.Round
                                 )
                             }
@@ -240,39 +252,90 @@ fun BossBattleScreen(navController: NavController, vm: BossBattleViewModel = hil
                 }
 
                 item {
-                    // Progress card
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Today's Damage", fontWeight = FontWeight.SemiBold)
+                    SettingsSectionHeader("Battle Progress")
+                    SettingsSectionCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Today's Damage",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface
+                                )
+                                SettingsBadge(
+                                    text = "${b.hpMax - hp} DMG",
+                                    containerColor = cs.primaryContainer,
+                                    contentColor = cs.onPrimaryContainer
+                                )
+                            }
                             Text(
-                                "$qDone / $qTotal quests completed → ${b.hpMax - hp} damage dealt",
+                                text = "$qDone of $qTotal quests completed today.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = cs.onSurfaceVariant
                             )
                             Text(
-                                "Complete all quests every day this week to slay the boss.",
+                                text = "Complete all quests every day this week to slay the boss.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = cs.onSurfaceVariant
                             )
                         }
                     }
                 }
 
                 item {
-                    // Rewards card
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Victory Rewards", fontWeight = FontWeight.Bold, color = Color(0xFF4CAF50))
-                            Text("🪙 ${b.reward} coins", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
-                            Text("⭐ ${b.xpReward} XP", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Penalty if failed: −${b.penaltyCoins} coins",
-                                color = Color(0xFFE57373), fontSize = 12.sp)
+                    SettingsSectionHeader("Stakes")
+                    SettingsSectionCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.MonetizationOn, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "+${b.reward} Coins on victory",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurface
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.Star, null, tint = cs.secondary, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "+${b.xpReward} XP on victory",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurface
+                                )
+                            }
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.Warning, null, tint = cs.error, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "Penalty if failed: -${b.penaltyCoins} coins",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error
+                                )
+                            }
                         }
                     }
                 }
@@ -280,15 +343,27 @@ fun BossBattleScreen(navController: NavController, vm: BossBattleViewModel = hil
                 if (defeated) {
                     item {
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
+                            color = cs.primaryContainer,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                "✅ Boss defeated this week! Come back next week for a new challenge.",
-                                Modifier.padding(16.dp), textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = cs.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "Boss defeated this week. Come back next week for a new challenge.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onPrimaryContainer
+                                )
+                            }
                         }
                     }
                 }
@@ -299,20 +374,50 @@ fun BossBattleScreen(navController: NavController, vm: BossBattleViewModel = hil
 
 @Composable
 private fun VictoryDialog(boss: BossData, onClaim: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("⚔️ Boss Defeated!", fontWeight = FontWeight.Black, textAlign = TextAlign.Center) },
+        containerColor = cs.surfaceContainerHigh,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.EmojiEvents,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                text = "Boss Defeated",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        },
         text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(boss.emoji, fontSize = 48.sp)
-                Text("You slayed ${boss.name}!", textAlign = TextAlign.Center)
-                Text("Rewards: +${boss.reward} 🪙  +${boss.xpReward} ⭐",
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "You slayed ${boss.name}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "+${boss.reward} Coins  |  +${boss.xpReward} XP",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary
+                )
             }
         },
         confirmButton = {
-            Button(onClick = onClaim) { Text("Claim Rewards") }
+            Button(onClick = onClaim, shape = RoundedCornerShape(10.dp)) {
+                Text("Claim Rewards")
+            }
         }
     )
 }

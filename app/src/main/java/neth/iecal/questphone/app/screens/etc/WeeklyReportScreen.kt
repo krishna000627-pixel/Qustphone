@@ -1,21 +1,17 @@
 package neth.iecal.questphone.app.screens.etc
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -70,7 +66,6 @@ class WeeklyReportViewModel @Inject constructor(
         val allQuests = questRepository.getAllQuests().first()
         val active = allQuests.filter { !it.is_destroyed }
 
-        // Count completions per day this week
         val dayCompletions = (0..6).associate { offset ->
             val date = weekStart.plusDays(offset.toLong())
             val label = date.dayOfWeek.name.take(3)
@@ -82,25 +77,15 @@ class WeeklyReportViewModel @Inject constructor(
         val totalPossible = active.size * 7
         val pct = if (totalPossible > 0) (totalCompleted * 100 / totalPossible) else 0
 
-        val bestDay = dayCompletions.maxByOrNull { it.value }?.key ?: "—"
-        val worstDay = dayCompletions.minByOrNull { it.value }?.key ?: "—"
+        val bestDay = dayCompletions.maxByOrNull { it.value }?.key ?: "-"
+        val worstDay = dayCompletions.minByOrNull { it.value }?.key ?: "-"
 
         val grade = when {
             pct >= 90 -> "S"; pct >= 80 -> "A"; pct >= 65 -> "B"
             pct >= 50 -> "C"; pct >= 35 -> "D"; else -> "F"
         }
 
-        // Generate Kai commentary based on personality
-        val prompt = buildString {
-            appendLine("Write a 3-sentence weekly productivity report for a student.")
-            appendLine("Quests: $totalCompleted/$totalPossible completed ($pct%).")
-            appendLine("Best day: $bestDay. Worst: $worstDay. Grade: $grade.")
-            appendLine("Streak: ${u.streak.currentStreak} days.")
-            appendLine("Personality: ${u.kaiPersonality}. Be in character.")
-        }
-        val commentary = try {
-            defaultCommentary(grade)
-        } catch (_: Exception) { defaultCommentary(grade) }
+        val commentary = defaultCommentary(grade)
 
         _report.value = WeeklyReportData(
             questsCompleted = totalCompleted,
@@ -122,107 +107,139 @@ class WeeklyReportViewModel @Inject constructor(
     }
 
     private fun defaultCommentary(grade: String) = when (grade) {
-        "S", "A" -> "Outstanding week. You're building momentum that compounds every day."
+        "S", "A" -> "Outstanding week. You are building momentum that compounds every day."
         "B", "C" -> "Decent week. Identify which days you fell short and fix that pattern."
-        else -> "Tough week. Reset, refocus. Every champion has off weeks — what matters is the response."
+        else -> "Tough week. Reset and refocus. What matters most is how you respond next week."
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeeklyReportScreen(navController: NavController, vm: WeeklyReportViewModel = hiltViewModel()) {
+    val cs = MaterialTheme.colorScheme
     val report by vm.report.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
 
     val gradeColor = when (report?.grade) {
-        "S" -> Color(0xFFFFD700); "A" -> Color(0xFF4CAF50); "B" -> Color(0xFF2196F3)
-        "C" -> Color(0xFFFF9800); "D" -> Color(0xFFFF5722); else -> Color(0xFFE53935)
+        "S", "A" -> cs.primary
+        "B" -> cs.secondary
+        "C" -> cs.tertiary
+        else -> cs.error
     }
 
     Scaffold(
+        containerColor = cs.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Weekly Report", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
-                }
+            SettingsTopBar(
+                title = "Weekly Report",
+                subtitle = "Current week summary",
+                onBack = { navController.popBackStack() }
             )
         }
     ) { padding ->
         if (isLoading) {
-            Box(Modifier.fillMaxSize(), Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(12.dp))
-                    Text("Kai is reviewing your week…",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Reviewing your week...", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
             }
             return@Scaffold
         }
+
         report?.let { r ->
             LazyColumn(
-                Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
             ) {
                 item {
-                    // Grade card
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = gradeColor.copy(alpha = 0.1f))
-                    ) {
+                    SettingsSectionCard {
                         Column(
-                            Modifier.padding(24.dp).fillMaxWidth(),
+                            modifier = Modifier
+                                .padding(24.dp)
+                                .fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("This Week's Grade", style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(r.grade, fontSize = 64.sp, fontWeight = FontWeight.Black, color = gradeColor)
-                            Text("${r.completionPct}% completion  •  ${r.questsCompleted}/${r.questsTotal} quests",
+                            Text(
+                                text = "WEEKLY GRADE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurfaceVariant
+                            )
+                            Text(
+                                text = r.grade,
+                                fontSize = 56.sp,
+                                fontWeight = FontWeight.Black,
+                                color = gradeColor
+                            )
+                            Text(
+                                text = "${r.completionPct}% completion · ${r.questsCompleted}/${r.questsTotal} quests",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                color = cs.onSurfaceVariant
+                            )
                         }
                     }
                 }
+
                 item {
-                    // Kai commentary
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Kai says:", fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary)
-                            Text("\"${r.kaiCommentary}\"",
+                    SettingsSectionCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "SUMMARY NOTE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary
+                            )
+                            Text(
+                                text = "\"${r.kaiCommentary}\"",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                                fontStyle = FontStyle.Italic,
+                                color = cs.onSurface
+                            )
                         }
                     }
                 }
+
                 item {
-                    // Best/Worst day
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                        DayCard("🏆 Best Day", r.bestDay, Color(0xFF4CAF50), Modifier.weight(1f))
-                        DayCard("⚠ Worst Day", r.worstDay, Color(0xFFE53935), Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DayCard("Best Day", r.bestDay, cs.primary, Modifier.weight(1f))
+                        DayCard("Lowest Day", r.worstDay, cs.error, Modifier.weight(1f))
                     }
                 }
+
                 item {
-                    // Stat totals
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Current Stats", fontWeight = FontWeight.SemiBold)
+                    SettingsSectionHeader("Current Stats")
+                    SettingsSectionCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             r.statGains.forEach { (name, value) ->
                                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                    Text(name, style = MaterialTheme.typography.bodySmall)
-                                    Text("$value pts", fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.bodySmall)
+                                    Text(name, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                                    Text(
+                                        "$value pts",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = cs.primary
+                                    )
                                 }
                             }
                         }
                     }
                 }
-                item { Spacer(Modifier.height(16.dp)) }
             }
         }
     }
@@ -230,15 +247,27 @@ fun WeeklyReportScreen(navController: NavController, vm: WeeklyReportViewModel =
 
 @Composable
 private fun DayCard(label: String, day: String, color: Color, modifier: Modifier) {
-    Card(modifier = modifier) {
+    val cs = MaterialTheme.colorScheme
+    SettingsSectionCard(modifier = modifier) {
         Column(
-            Modifier.padding(14.dp).fillMaxWidth(),
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(label, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            Text(day, fontWeight = FontWeight.Bold, color = color, fontSize = 18.sp)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = day,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = color
+            )
         }
     }
 }

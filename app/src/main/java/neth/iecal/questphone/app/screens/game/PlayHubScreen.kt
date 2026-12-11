@@ -1,14 +1,11 @@
 package neth.iecal.questphone.app.screens.game
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +16,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import neth.iecal.questphone.R
 import neth.iecal.questphone.app.navigation.RootRoute
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import neth.iecal.questphone.app.screens.etc.SettingsTopBar
 import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
@@ -51,9 +49,6 @@ data class PlayHubState(
     val isWinningRival: Boolean = false,
     val productivityScore: Int = 0,
     val productivityGrade: String = "?",
-    val activeChain: String = "",
-    val activeChainStep: Int = 0,
-    val activeChainTotal: Int = 0,
     val weeklyGrade: String = "?"
 )
 
@@ -103,18 +98,6 @@ class PlayHubViewModel @Inject constructor(
             score >= 50 -> "C"; score >= 35 -> "D"; else -> "F"
         }
 
-        val chainId = u.activeQuestChainIds.firstOrNull() ?: ""
-        val chainTemplates = listOf(
-            Triple("morning_warrior", "Morning Warrior", 5),
-            Triple("deep_focus", "Deep Focus Initiate", 5),
-            Triple("strength_arc", "Strength Arc", 5)
-        )
-        val chain = chainTemplates.find { it.first == chainId }
-        val chainStep = if (chain != null) {
-            active.count { q -> q.title.isNotBlank() && q.last_completed_on != "0001-01-01" }
-                .coerceIn(0, chain.third)
-        } else 0
-
         _state.value = PlayHubState(
             bossName = boss.first,
             bossRank = boss.second,
@@ -127,52 +110,26 @@ class PlayHubViewModel @Inject constructor(
             isWinningRival = yourDone >= rivalDone,
             productivityScore = score,
             productivityGrade = grade,
-            activeChain = chain?.second ?: "",
-            activeChainStep = chainStep,
-            activeChainTotal = chain?.third ?: 0,
             weeklyGrade = grade
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewModel()) {
     val s by vm.state.collectAsState()
-    val customTheme = LocalCustomTheme.current
-    val labels = customTheme.labels
-    val colors = MaterialTheme.colorScheme
+    val labels = LocalCustomTheme.current.labels
+    val cs = MaterialTheme.colorScheme
 
     Scaffold(
+        containerColor = cs.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = labels.ascension,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.onBackground
-                        )
-                        Text(
-                            text = "Campaign, Bosses & Trials",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.onBackground
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
+            SettingsTopBar(
+                title = labels.ascension,
+                subtitle = "Bosses, Rival & Trials",
+                onBack = { navController.popBackStack() }
             )
-        },
-        containerColor = colors.background
+        }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -180,13 +137,12 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                 .padding(padding)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(vertical = 12.dp)
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
         ) {
-            // Boss Battle
             item {
                 PlaySurfaceCard(
                     onClick = { navController.navigate(RootRoute.BossBattle.route) },
-                    accent = colors.error
+                    accent = cs.error
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -205,25 +161,25 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                                     text = "WEEKLY BOSS",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = colors.error
+                                    color = cs.error
                                 )
                                 Text(
                                     text = s.bossRank,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant
+                                    color = cs.onSurfaceVariant
                                 )
                             }
                             Text(
                                 text = s.bossName.ifBlank { "Weekly Encounter" },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = colors.onSurface
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface
                             )
                             if (s.bossDefeated) {
-                                Text(
+                                SettingsBadge(
                                     text = "Defeated this week",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFF4CAF50),
-                                    fontWeight = FontWeight.SemiBold
+                                    containerColor = cs.primaryContainer,
+                                    contentColor = cs.onPrimaryContainer
                                 )
                             } else {
                                 LinearProgressIndicator(
@@ -232,14 +188,14 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(3.dp)),
-                                    color = colors.error,
-                                    trackColor = colors.surfaceVariant,
+                                    color = cs.error,
+                                    trackColor = cs.surfaceContainerHighest,
                                     strokeCap = StrokeCap.Round
                                 )
                                 Text(
                                     text = "${(s.bossHpFraction * 100).toInt()}% HP remaining",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
+                                    color = cs.onSurfaceVariant
                                 )
                             }
                         }
@@ -248,14 +204,13 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(colors.error.copy(alpha = 0.14f))
-                                .border(1.dp, colors.error.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                                .background(cs.errorContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_qp_ascension),
                                 contentDescription = "Boss Battle",
-                                tint = colors.error,
+                                tint = cs.onErrorContainer,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -263,9 +218,8 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                 }
             }
 
-            // Rival Duel
             item {
-                val rivalAccent = if (s.isWinningRival) Color(0xFF4CAF50) else colors.error
+                val rivalAccent = if (s.isWinningRival) cs.primary else cs.error
                 PlaySurfaceCard(
                     onClick = { navController.navigate(RootRoute.RivalScreen.route) },
                     accent = rivalAccent
@@ -293,23 +247,25 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                                     Text(
                                         text = "${s.yourQuestsToday}",
                                         style = MaterialTheme.typography.headlineSmall,
-                                        color = if (s.isWinningRival) Color(0xFF4CAF50) else colors.onSurface
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (s.isWinningRival) cs.primary else cs.onSurface
                                     )
-                                    Text("You", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                    Text("You", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 }
-                                Text("vs", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Text("vs", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         text = "${s.rivalQuestsToday}",
                                         style = MaterialTheme.typography.headlineSmall,
-                                        color = if (!s.isWinningRival) colors.error else colors.onSurface
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (!s.isWinningRival) cs.error else cs.onSurface
                                     )
-                                    Text("Rival", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                    Text("Rival", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 }
                                 Text(
                                     text = "/ ${s.totalQuests} today",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
+                                    color = cs.onSurfaceVariant
                                 )
                             }
                         }
@@ -323,13 +279,12 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                 }
             }
 
-            // Productivity Score + Weekly Report
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val scoreColor = gradeColor(s.productivityGrade)
+                    val scoreColor = gradeColor(s.productivityGrade, cs)
                     PlaySurfaceCard(
                         onClick = { navController.navigate(RootRoute.ProductivityScore.route) },
                         accent = scoreColor,
@@ -349,9 +304,10 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                             Text(
                                 text = "${s.productivityScore}",
                                 style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = scoreColor
                             )
-                            Text("Today's Score", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            Text("Today's Score", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             Text(
                                 text = "Grade ${s.productivityGrade}",
                                 style = MaterialTheme.typography.labelMedium,
@@ -361,10 +317,10 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                         }
                     }
 
-                    val weeklyColor = gradeColor(s.weeklyGrade)
+                    val weeklyColor = gradeColor(s.weeklyGrade, cs)
                     PlaySurfaceCard(
                         onClick = { navController.navigate(RootRoute.WeeklyReport.route) },
-                        accent = colors.primary,
+                        accent = cs.primary,
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -375,86 +331,26 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                             Icon(
                                 painter = painterResource(R.drawable.ic_qp_focus),
                                 contentDescription = "Weekly Report",
-                                tint = colors.primary,
+                                tint = cs.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
                                 text = s.weeklyGrade,
                                 style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = weeklyColor
                             )
-                            Text("Weekly Grade", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            Text("Weekly Grade", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             Text(
-                                text = "Open Chronicle",
+                                text = "Open Report",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colors.primary
+                                color = cs.primary
                             )
                         }
                     }
                 }
             }
 
-            // Quest Chains
-            item {
-                PlaySurfaceCard(
-                    onClick = { navController.navigate(RootRoute.QuestChains.route) },
-                    accent = colors.primary
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "QUEST CHAINS",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.primary
-                            )
-                            if (s.activeChain.isNotBlank()) {
-                                Text(
-                                    text = s.activeChain,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.onSurface
-                                )
-                                LinearProgressIndicator(
-                                    progress = { if (s.activeChainTotal > 0) s.activeChainStep.toFloat() / s.activeChainTotal else 0f },
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.8f)
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = colors.primary,
-                                    trackColor = colors.surfaceVariant,
-                                    strokeCap = StrokeCap.Round
-                                )
-                                Text(
-                                    text = "Step ${s.activeChainStep} / ${s.activeChainTotal}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                            } else {
-                                Text(
-                                    text = "No active chain — start a multi-day arc",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open",
-                            tint = colors.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            // Store + Stats Hub shortcuts
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -462,7 +358,7 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                 ) {
                     PlaySurfaceCard(
                         onClick = { navController.navigate(RootRoute.Store.route) },
-                        accent = colors.primary,
+                        accent = cs.primary,
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -473,25 +369,26 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                             Icon(
                                 painter = painterResource(R.drawable.ic_qp_store),
                                 contentDescription = labels.store,
-                                tint = colors.primary,
+                                tint = cs.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                             Text(
                                 text = labels.store,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = colors.onSurface
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface
                             )
                             Text(
-                                text = "Themes & artifacts",
+                                text = "Themes & items",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant
+                                color = cs.onSurfaceVariant
                             )
                         }
                     }
 
                     PlaySurfaceCard(
                         onClick = { navController.navigate(RootRoute.StatsHub.route) },
-                        accent = colors.secondary,
+                        accent = cs.secondary,
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -502,36 +399,33 @@ fun PlayHubScreen(navController: NavController, vm: PlayHubViewModel = hiltViewM
                             Icon(
                                 painter = painterResource(R.drawable.ic_qp_analytics),
                                 contentDescription = labels.analytics,
-                                tint = colors.secondary,
+                                tint = cs.secondary,
                                 modifier = Modifier.size(24.dp)
                             )
                             Text(
                                 text = labels.analytics,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = colors.onSurface
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface
                             )
                             Text(
                                 text = "Usage & records",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant
+                                color = cs.onSurfaceVariant
                             )
                         }
                     }
                 }
             }
-
-            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }
 
-private fun gradeColor(grade: String) = when (grade) {
-    "S" -> Color(0xFFD4A853)
-    "A" -> Color(0xFF4CAF50)
-    "B" -> Color(0xFF42A5F5)
-    "C" -> Color(0xFFFF9800)
-    "D" -> Color(0xFFFF5722)
-    else -> Color(0xFFE53935)
+private fun gradeColor(grade: String, cs: ColorScheme): Color = when (grade) {
+    "S", "A" -> cs.primary
+    "B" -> cs.secondary
+    "C" -> cs.tertiary
+    else -> cs.error
 }
 
 @Composable
@@ -541,15 +435,19 @@ private fun PlaySurfaceCard(
     modifier: Modifier = Modifier.fillMaxWidth(),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
-    Column(
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(colors.surface)
-            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        content = content
-    )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
+    }
 }

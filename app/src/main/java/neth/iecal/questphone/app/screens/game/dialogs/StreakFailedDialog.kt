@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +68,8 @@ fun StreakFailedDialog(
     var countdownFinished by remember { mutableStateOf(false) }
     var shakeScale by remember { mutableFloatStateOf(1f) }
     var glowIntensity by remember { mutableFloatStateOf(0f) }
-    val textColor = LocalCustomTheme.current.getExtraColorScheme().dialogText
+    val cs = MaterialTheme.colorScheme
+    val textColor = cs.onSurface
 
     // Start the countdown animation
     val soundManager = remember { SoundManager(context) }
@@ -140,15 +145,17 @@ fun StreakFailedDialog(
     Dialog(
         onDismissRequest = onDismiss,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight()
-                    .padding(horizontal = 32.dp, vertical = 24.dp),
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -208,7 +215,7 @@ fun StreakFailedDialog(
                                         currentNumber == 0 -> Color(0xFFFF0000)
                                         currentNumber <= 3 -> Color(0xFFFF4444)
                                         currentNumber <= 7 -> Color(0xFFFF6600)
-                                        else -> Color.White
+                                        else -> cs.onSurface
                                     },
                                     lineHeight = 120.sp
                                 )

@@ -7,33 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -48,10 +28,10 @@ import kotlin.math.roundToInt
 
 @Composable
 fun QuestSkipperDialog(viewModel: ViewQuestVM) {
+    val cs = MaterialTheme.colorScheme
     val isDialogVisible by viewModel.isQuestSkippedDialogVisible.collectAsState()
     val progress by viewModel.progress.collectAsState()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     fun getAntiQuitMessage(context: Context, progress: Int): String {
         val resId = context.resources.getIdentifier("antiquit_$progress", "string", context.packageName)
@@ -66,7 +46,7 @@ fun QuestSkipperDialog(viewModel: ViewQuestVM) {
             if (id != 0) context.getString(id) else null
         }
 
-        return fallback ?: "Stay strong. You're almost there."
+        return fallback ?: "Stay strong. You are almost there."
     }
 
     var isPressed by remember { mutableStateOf(false) }
@@ -104,100 +84,87 @@ fun QuestSkipperDialog(viewModel: ViewQuestVM) {
     }
 
     if (isDialogVisible) {
-        Dialog(
-            onDismissRequest = { /* Prevent accidental closing */ },
-        ) {
+        Dialog(onDismissRequest = {}) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                tonalElevation = 6.dp,
-                color = MaterialTheme.colorScheme.background,
+                shape = RoundedCornerShape(20.dp),
+                color = cs.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp)
+                    .padding(16.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .padding(24.dp)
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val message = if ((progress * 100).roundToInt() != 0)
+                    val message = if ((progress * 100).roundToInt() != 0) {
                         getAntiQuitMessage(context, progress.roundToInt())
-                    else
-                        "You opened the app, stared at the button, and decided to quit? Legendary move 😭"
+                    } else {
+                        "Are you sure you want to use a Quest Skipper before starting?"
+                    }
 
                     Text(
                         text = message,
                         textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                        style = MaterialTheme.typography.titleMedium
                     )
-
-                    Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
                         text = "Quest Skippers left: ${viewModel.getInventoryItemCount(InventoryItem.QUEST_SKIPPER)}",
-                        color = Color.Gray,
+                        color = cs.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodySmall
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
-                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Hold to Quit Button
                         Box(
                             modifier = Modifier
+                                .weight(1f)
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF2A2A2A))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(cs.surfaceContainerHighest)
                                 .pointerInput(Unit) {
                                     awaitEachGesture {
-                                        val down = awaitFirstDown()
+                                        awaitFirstDown()
                                         isPressed = true
                                         VibrationHelper.vibrate(50)
-
                                         waitForUpOrCancellation()
                                         isPressed = false
                                     }
-                                }
-                                .padding(horizontal = 4.dp),
-                            contentAlignment = Alignment.Center
+                                },
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            // Progress background
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(animatedProgress)
-                                    .height(48.dp)
-                                    .background(
-                                        Color(0xFFFF4444).copy(alpha = 0.6f),
-                                        RoundedCornerShape(16.dp)
-                                    )
+                                    .fillMaxHeight()
+                                    .background(cs.error.copy(alpha = 0.7f))
                             )
-
-                            // Text
                             Text(
                                 text = "Hold to Skip",
-                                color = Color.White, // box background is fixed dark grey — text must always be light, not theme-dependent
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 24.dp)
+                                color = cs.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.align(Alignment.Center)
                             )
                         }
-
-                        Spacer(modifier = Modifier.width(16.dp))
 
                         TextButton(
                             onClick = {
                                 VibrationHelper.vibrate(100)
                                 viewModel.isQuestSkippedDialogVisible.value = false
-                            },
+                            }
                         ) {
-                            Text("X")
+                            Text("Cancel", color = cs.onSurfaceVariant)
                         }
                     }
                 }

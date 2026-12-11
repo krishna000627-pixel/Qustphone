@@ -1,43 +1,23 @@
 package neth.iecal.questphone.app.screens.game
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
@@ -46,12 +26,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import neth.iecal.questphone.R
-import neth.iecal.questphone.app.theme.LocalCustomTheme
-import neth.iecal.questphone.core.utils.managers.executeItem
-import neth.iecal.questphone.data.InventoryExecParams
+import neth.iecal.questphone.app.screens.etc.SettingsBadge
+import neth.iecal.questphone.app.screens.etc.SettingsSectionHeader
 import neth.iecal.questphone.backed.repositories.QuestRepository
 import neth.iecal.questphone.backed.repositories.StatsRepository
 import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.core.utils.managers.executeItem
+import neth.iecal.questphone.data.InventoryExecParams
 import nethical.questphone.core.core.utils.formatRemainingTime
 import nethical.questphone.data.game.InventoryItem
 import nethical.questphone.data.game.StoreCategory
@@ -62,124 +43,118 @@ class InventoryBoxViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val questRepository: QuestRepository,
     private val statsRepository: StatsRepository
-): ViewModel(){
+) : ViewModel() {
     val userInfo = userRepository.userInfo
     val activeBoosts = userRepository.activeBoostsState
 
     private var _selectedInventoryItem = MutableStateFlow<InventoryItem?>(null)
     val selectedInventoryItem: StateFlow<InventoryItem?> = _selectedInventoryItem.asStateFlow()
 
-    fun isBoosterActive(item: InventoryItem): Boolean{
+    fun isBoosterActive(item: InventoryItem): Boolean {
         return userRepository.isBoosterActive(item)
     }
 
-    fun useSelectedItem(navController: NavController){
-        executeItem( selectedInventoryItem.value!!, InventoryExecParams(
-            navController = navController,
-            userRepository = userRepository,
-            questRepository = questRepository,
-            statsRepository = statsRepository
-        ))
-
-        userRepository.deductFromInventory(selectedInventoryItem.value!!)
+    fun useSelectedItem(navController: NavController) {
+        val current = selectedInventoryItem.value ?: return
+        executeItem(
+            current,
+            InventoryExecParams(
+                navController = navController,
+                userRepository = userRepository,
+                questRepository = questRepository,
+                statsRepository = statsRepository
+            )
+        )
+        userRepository.deductFromInventory(current)
         _selectedInventoryItem.value = null
     }
-    fun selectedItem(item: InventoryItem?){
+
+    fun selectedItem(item: InventoryItem?) {
         _selectedInventoryItem.value = item
     }
 }
 
 @Composable
 private fun ActiveBoostsItem(item: InventoryItem, remainingTime: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                color = Color(0xFF2A2A2A),
-                shape = RoundedCornerShape(12.dp)
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(item.icon),
-                contentDescription = item.simpleName,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = item.simpleName,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(item.icon),
+                    contentDescription = item.simpleName,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = item.simpleName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface
+                )
+            }
+            SettingsBadge(
+                text = remainingTime,
+                containerColor = cs.primaryContainer,
+                contentColor = cs.onPrimaryContainer
             )
         }
-        Text(
-            text = remainingTime,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
 @Composable
-fun InventoryBox(navController: NavController,viewModel: InventoryBoxViewModel = hiltViewModel()) {
+fun InventoryBox(navController: NavController, viewModel: InventoryBoxViewModel = hiltViewModel()) {
     val selectedInventoryItem by viewModel.selectedInventoryItem.collectAsState()
     val activeBoosts by viewModel.activeBoosts.collectAsState()
 
-
     if (selectedInventoryItem != null) {
         InventoryItemInfoDialog(
-            selectedInventoryItem!!,
-            viewModel.isBoosterActive(selectedInventoryItem!!),
-            onUseRequest = {
-                viewModel.useSelectedItem(navController)
-            },
-            onDismissRequest = {
-                viewModel.selectedItem(null)
-            })
+            reward = selectedInventoryItem!!,
+            isBoosterActive = viewModel.isBoosterActive(selectedInventoryItem!!),
+            onUseRequest = { viewModel.useSelectedItem(navController) },
+            onDismissRequest = { viewModel.selectedItem(null) }
+        )
     }
 
-    if(activeBoosts.isNotEmpty()) {
-        Text(
-            text = "Active Boosts",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            activeBoosts.forEach { it ->
-                ActiveBoostsItem(it.key, formatRemainingTime(it.value))
+    if (activeBoosts.isNotEmpty()) {
+        SettingsSectionHeader("Active Boosts")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            activeBoosts.forEach { entry ->
+                ActiveBoostsItem(entry.key, formatRemainingTime(entry.value))
             }
         }
-        Spacer(Modifier.padding(bottom = 16.dp))
-
+        Spacer(Modifier.height(16.dp))
     }
-    Text(
-        text = "Inventory",
-        style = MaterialTheme.typography.headlineSmall,
-        modifier = Modifier.padding(bottom = 16.dp)
-    )
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        viewModel.userInfo.inventory.forEach { it ->
-            InventoryItemCard(it.key, it.value) { item ->
+
+    SettingsSectionHeader("Inventory")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        viewModel.userInfo.inventory.forEach { entry ->
+            InventoryItemCard(entry.key, entry.value) { item ->
                 viewModel.selectedItem(item)
             }
         }
-        Spacer(Modifier.size(1.dp).padding(
-            bottom = WindowInsets.navigationBars.asPaddingValues()
-            .calculateBottomPadding() + 8.dp)
+        Spacer(
+            Modifier
+                .size(1.dp)
+                .padding(
+                    bottom = WindowInsets.navigationBars
+                        .asPaddingValues()
+                        .calculateBottomPadding() + 8.dp
+                )
         )
     }
 }
-
 
 @Composable
 private fun InventoryItemCard(
@@ -187,70 +162,66 @@ private fun InventoryItemCard(
     quantity: Int,
     onClick: (InventoryItem) -> Unit,
 ) {
-    Column (
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                color = LocalCustomTheme.current.getExtraColorScheme().toolBoxContainer,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .alpha(0.7f)
+            .clip(RoundedCornerShape(16.dp))
             .clickable { onClick(item) }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Item preview/icon
             Box(
-                modifier = Modifier
-                    .size(60.dp),
+                modifier = Modifier.size(52.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(item.icon),
-                    contentDescription = item.simpleName
+                    contentDescription = item.simpleName,
+                    modifier = Modifier.size(44.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.simpleName,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface
                 )
-
                 Text(
                     text = item.description,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.outline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
-            // Price or actions
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     painter = painterResource(R.drawable.baseline_inventory_24),
-                    contentDescription = "Coins",
-                    modifier = Modifier.size(20.dp)
+                    contentDescription = "Quantity",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "$quantity",
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    color = cs.onSurface
                 )
             }
         }
@@ -260,68 +231,64 @@ private fun InventoryItemCard(
 @Composable
 private fun InventoryItemInfoDialog(
     reward: InventoryItem,
-    isBoosterActive:Boolean,
+    isBoosterActive: Boolean,
     onUseRequest: () -> Unit = {},
     onDismissRequest: () -> Unit = {}
 ) {
+    val cs = MaterialTheme.colorScheme
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(dismissOnClickOutside = true)
     ) {
-
         Surface(
-            shape = MaterialTheme.shapes.medium,
-            tonalElevation = 8.dp,
+            shape = RoundedCornerShape(20.dp),
+            color = cs.surfaceContainerHigh,
             modifier = Modifier
-                .padding(24.dp)
+                .padding(16.dp)
                 .wrapContentSize()
         ) {
-
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-
-
                 Image(
                     painter = painterResource(reward.icon),
                     contentDescription = reward.simpleName,
-                    modifier = Modifier.size(60.dp)
+                    modifier = Modifier.size(56.dp)
                 )
-
                 Text(
                     text = reward.simpleName,
-                    style = MaterialTheme.typography.headlineSmall
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface
                 )
-
                 Text(
                     text = reward.description,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismissRequest) {
                         Text("Close")
-
                     }
-
                     if (reward.isDirectlyUsableFromInventory) {
                         if (reward.storeCategory != StoreCategory.BOOSTERS || !isBoosterActive) {
+                            Spacer(modifier = Modifier.width(8.dp))
                             Button(
+                                shape = RoundedCornerShape(10.dp),
                                 onClick = {
                                     onUseRequest()
                                     onDismissRequest()
-                                }) {
+                                }
+                            ) {
                                 Text("Use")
                             }
                         }
                     }
-
                 }
             }
         }

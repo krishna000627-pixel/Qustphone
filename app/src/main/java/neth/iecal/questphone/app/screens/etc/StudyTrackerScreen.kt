@@ -245,7 +245,7 @@ fun StudyTrackerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
@@ -253,21 +253,21 @@ fun StudyTrackerScreen(
                             fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
                         val exam = vm.userRepository.userInfo.studyTargetExam
                         if (exam.isNotBlank())
-                            Text(exam, fontSize = 12.sp, color = Color(0xFFFFB300))
+                            Text(exam, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, "Settings", tint = Color(0xFF888888))
+                        Icon(Icons.Default.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(4.dp))
                 }
                 TabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.background,
-                    contentColor = Color(0xFFFFB300),
+                    contentColor = MaterialTheme.colorScheme.primary,
                     indicator = { tabPositions ->
                         TabRowDefaults.SecondaryIndicator(
                             Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                            color = Color(0xFFFFB300)
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 ) {
@@ -277,7 +277,7 @@ fun StudyTrackerScreen(
                             onClick = { selectedTab = i },
                             text = {
                                 Text(t, fontSize = 13.sp,
-                                    color = if (selectedTab == i) Color(0xFFFFB300) else Color(0xFF666666),
+                                    color = if (selectedTab == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = if (selectedTab == i) FontWeight.Bold else FontWeight.Normal)
                             }
                         )
@@ -328,25 +328,25 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
         // Exam countdown
         item {
             DarkCard(Modifier.fillMaxWidth(),
-                accentColor = Color(0xFF2A2A4E)) {
+                accentColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) {
                 Row(Modifier.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Column {
                         if (info.studyTargetExam.isBlank()) {
-                            Text("🎯 Set up your exam", fontWeight = FontWeight.Bold)
-                            Text("Tap ⚙️ to configure", fontSize = 12.sp, color = Color.Gray)
+                            Text("Set up your exam", fontWeight = FontWeight.Bold)
+                            Text("Tap Settings to configure", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
-                            Text("🎯 ${info.studyTargetExam}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("${info.studyTargetExam}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             if (daysLeft != null)
-                                Text("$daysLeft days remaining", fontSize = 13.sp, color = Color(0xFF5C6BC0))
+                                Text("$daysLeft days remaining", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                             else
-                                Text("Set exam date in ⚙️", fontSize = 12.sp, color = Color.Gray)
+                                Text("Set exam date in Settings", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (daysLeft != null) {
                         Box(Modifier.size(52.dp).clip(CircleShape)
-                            .background(Color(0xFF5C6BC0).copy(alpha = 0.2f)), Alignment.Center) {
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)), Alignment.Center) {
                             Text("$daysLeft", fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                                color = Color(0xFF5C6BC0))
+                                color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -361,28 +361,28 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
                     LinearProgressIndicator(
                         progress = { fraction },
                         modifier = Modifier.fillMaxWidth().height(10.dp),
-                        color = if (fraction >= 1f) Color(0xFF4CAF50) else Color(0xFF5C6BC0),
-                        trackColor = Color(0xFF2A2A2A),
+                        color = if (fraction >= 1f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
                     )
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                         Text("${String.format("%.1f", todayHours)}h total", fontWeight = FontWeight.SemiBold)
-                        Text("Goal: ${quotaHours}h", color = Color.Gray, fontSize = 13.sp)
+                        Text("Goal: ${quotaHours}h", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     }
                     // Breakdown
                     if (classHours > 0 || screenHours > 0) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             if (classHours > 0)
-                                Text("📚 ${String.format("%.1f", classHours)}h classes",
-                                    fontSize = 12.sp, color = Color.Gray)
+                                Text("${String.format("%.1f", classHours)}h classes",
+                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (screenHours > 0)
                                 Text("📱 ${String.format("%.1f", screenHours)}h apps",
-                                    fontSize = 12.sp, color = Color.Gray)
+                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (fraction >= 1f)
-                        Text("✅ Daily goal hit! +${(todayHours * 5).toInt()} coins earned",
-                            color = Color(0xFF4CAF50), fontSize = 13.sp)
+                        Text("Daily goal hit! +${(todayHours * 5).toInt()} coins earned",
+                            color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                 }
             }
         }
@@ -394,14 +394,14 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("📱 Study Apps Today", fontWeight = FontWeight.Bold)
                         Text(formatMs(totalAppMs), fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold, color = Color(0xFF5C6BC0))
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         appUsage.entries.sortedByDescending { it.value }.forEach { (pkg, ms) ->
                             val name = runCatching {
                                 ctx.packageManager.getApplicationLabel(
                                     ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
                             }.getOrDefault(pkg)
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text(name, fontSize = 13.sp, color = Color.Gray)
+                                Text(name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(formatMs(ms), fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground)
                             }
                         }
@@ -410,24 +410,24 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
             }
         } else if (info.studyApps.isNotEmpty()) {
             item {
-                DarkCard(Modifier.fillMaxWidth(), accentColor = Color(0xFF2A2A2A)) {
+                DarkCard(Modifier.fillMaxWidth(), accentColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("📱", fontSize = 22.sp)
-                        Text("No study app time yet today", fontSize = 13.sp, color = Color.Gray)
+                        Text("No study app time yet today", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         } else {
             item {
-                DarkCard(Modifier.fillMaxWidth(), accentColor = Color(0xFF2A2A2A)) {
+                DarkCard(Modifier.fillMaxWidth(), accentColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("💡", fontSize = 22.sp)
                         Column {
                             Text("Track study apps", fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                            Text("Add apps like Unacademy in ⚙️ Settings",
-                                fontSize = 12.sp, color = Color.Gray)
+                            Text("Add apps like Unacademy in Settings",
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -437,9 +437,9 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
         // Mini stats
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniStatCard("🔥", "${info.studyStreak}", "Streak", Modifier.weight(1f))
+                MiniStatCard("", "${info.studyStreak}", "Streak", Modifier.weight(1f))
                 MiniStatCard("🪙", "${info.coins}", "Coins", Modifier.weight(1f))
-                MiniStatCard("📅", "${info.studyDailyLogHours.keys.count { !it.contains("_") }}", "Days", Modifier.weight(1f))
+                MiniStatCard("", "${info.studyDailyLogHours.keys.count { !it.contains("_") }}", "Days", Modifier.weight(1f))
             }
         }
 
@@ -448,13 +448,13 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
             item {
                 DarkCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("📊 Rank Estimator", fontWeight = FontWeight.Bold)
+                        Text("Rank Estimator", fontWeight = FontWeight.Bold)
                         Text("Based on: ${lastMock.examName}",
-                            fontSize = 12.sp, color = Color.Gray)
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${lastMock.obtainedMarks}/${lastMock.totalMarks} (${lastPct.toInt()}%)",
-                            fontWeight = FontWeight.SemiBold, color = Color(0xFF5C6BC0), fontSize = 16.sp)
+                            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, fontSize = 16.sp)
                         Text(vm.estimateRank(info.studyTargetExam, lastPct),
-                            fontSize = 13.sp, color = Color(0xFFFFB300))
+                            fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -472,13 +472,13 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                         Text(subj, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                        Text("${String.format("%.1f", hrs)}h", color = Color(0xFF5C6BC0),
+                        Text("${String.format("%.1f", hrs)}h", color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(
                         progress = { hrs / maxHrs },
                         modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = Color(0xFF5C6BC0), trackColor = Color(0xFF2A2A2A),
+                        color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
                     )
                 }
@@ -495,8 +495,8 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
                 val done = vm.isClassDoneToday(cls)
                 Row(Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (done) Color(0xFF0A2E0A) else MaterialTheme.colorScheme.surface)
-                    .border(1.dp, if (done) Color(0xFF2E5E2E) else Color(0xFF2A2A4A),
+                    .background(if (done) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface)
+                    .border(1.dp, if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         RoundedCornerShape(12.dp))
                     .padding(12.dp),
                     Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -505,11 +505,11 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
                         Text(
                             "${cls.subject} · ${cls.durationHours}h · " +
                             if (cls.startTime == "Recorded") "📼 Recorded" else cls.startTime,
-                            fontSize = 12.sp, color = Color.Gray
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (done) {
-                        Text("✅ Done", fontSize = 13.sp, color = Color(0xFF4CAF50),
+                        Text("Done", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold)
                     } else {
                         FilledTonalButton(
@@ -535,12 +535,12 @@ private fun HomeTab(vm: StudyTrackerViewModel, refreshKey: Int, ctx: Context) {
                         recent.forEach { (date, hrs) ->
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp),
                                 Alignment.CenterVertically) {
-                                Text(date.takeLast(5), fontSize = 11.sp, color = Color.Gray,
+                                Text(date.takeLast(5), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.width(44.dp))
                                 LinearProgressIndicator(
                                     progress = { hrs / maxH.coerceAtLeast(1f) },
                                     modifier = Modifier.weight(1f).height(8.dp),
-                                    color = Color(0xFF5C6BC0), trackColor = Color(0xFF2A2A2A),
+                                    color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
                                 )
                                 Text("${String.format("%.1f", hrs)}h", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground,
@@ -617,8 +617,8 @@ private fun MocksTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                 Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("📝", fontSize = 40.sp)
-                        Text("No mock scores yet", color = Color.Gray)
+                        Text("", fontSize = 40.sp)
+                        Text("No mock scores yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -631,23 +631,23 @@ private fun MocksTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
                             Column(Modifier.weight(1f)) {
                                 Text(score.examName, fontWeight = FontWeight.Bold)
-                                Text(score.date, fontSize = 12.sp, color = Color.Gray)
+                                Text(score.date, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { confirmDelete = true }, Modifier.size(28.dp)) {
                                 Icon(Icons.Default.Delete, null,
-                                    tint = Color(0xFF555555), modifier = Modifier.size(18.dp))
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                         }
                         Text("${score.obtainedMarks}/${score.totalMarks} · ${pct.toInt()}%",
                             color = when {
-                                pct >= 80f -> Color(0xFF4CAF50)
-                                pct >= 60f -> Color(0xFFFFB300)
-                                else       -> Color(0xFFF44336)
+                                pct >= 80f -> MaterialTheme.colorScheme.primary
+                                pct >= 60f -> MaterialTheme.colorScheme.primary
+                                else       -> MaterialTheme.colorScheme.error
                             }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         Text(vm.estimateRank(info.studyTargetExam, pct),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                         if (score.notes.isNotBlank())
-                            Text(score.notes, fontSize = 12.sp, color = Color.Gray)
+                            Text(score.notes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (confirmDelete) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
@@ -684,7 +684,7 @@ private fun ClassesTab(vm: StudyTrackerViewModel, refreshKey: Int) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column {
                     Text("Classes", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("${info.studyClasses.size} scheduled", fontSize = 12.sp, color = Color.Gray)
+                    Text("${info.studyClasses.size} scheduled", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 FilledTonalButton(onClick = { showAdd = !showAdd }) {
                     Icon(Icons.Default.Add, null, Modifier.size(16.dp))
@@ -714,7 +714,7 @@ private fun ClassesTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                         // Subject — chips only from saved subjects
                         Text("Subject", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         if (info.studySubjects.isEmpty()) {
-                            Text("Add subjects in ⚙️ Settings first",
+                            Text("Add subjects in Settings first",
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f))
                         } else {
                             Row(Modifier.fillMaxWidth(),
@@ -739,13 +739,13 @@ private fun ClassesTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                                 Box(
                                     Modifier.weight(1f)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isRecorded == rec) Color(0xFF5C6BC0) else Color.Transparent)
+                                        .background(if (isRecorded == rec) MaterialTheme.colorScheme.primary else Color.Transparent)
                                         .clickable { isRecorded = rec }
                                         .padding(vertical = 10.dp),
                                     Alignment.Center
                                 ) {
                                     Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        color = if (isRecorded == rec) Color.White else Color.Gray)
+                                        color = if (isRecorded == rec) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -782,8 +782,8 @@ private fun ClassesTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                                 val day = i + 1
                                 val sel = day in selectedDays
                                 Box(Modifier.size(36.dp).clip(CircleShape)
-                                    .background(if (sel) Color(0xFF5C6BC0) else MaterialTheme.colorScheme.surface)
-                                    .border(1.dp, if (sel) Color(0xFF5C6BC0) else Color(0xFF2A2A2A), CircleShape)
+                                    .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                                    .border(1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
                                     .clickable { selectedDays = if (sel) selectedDays - day else selectedDays + day },
                                     Alignment.Center) {
                                     Text(d, fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold)
@@ -815,8 +815,8 @@ private fun ClassesTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                 Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("📅", fontSize = 40.sp)
-                        Text("No classes yet", color = Color.Gray)
+                        Text("", fontSize = 40.sp)
+                        Text("No classes yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Tap Add to schedule your coaching classes",
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
                     }
@@ -832,17 +832,17 @@ private fun ClassesTab(vm: StudyTrackerViewModel, refreshKey: Int) {
                         Text(cls.name, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (cls.subject.isNotBlank())
-                                Text(cls.subject, fontSize = 12.sp, color = Color.Gray)
-                            Text("·", fontSize = 12.sp, color = Color.Gray)
-                            Text("${cls.durationHours}h", fontSize = 12.sp, color = Color.Gray)
-                            Text("·", fontSize = 12.sp, color = Color.Gray)
+                                Text(cls.subject, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("·", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${cls.durationHours}h", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("·", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 if (cls.startTime == "Recorded") "📼 Recorded" else cls.startTime,
                                 fontSize = 12.sp,
-                                color = if (cls.startTime == "Recorded") Color(0xFF9C7BC0) else Color.Gray
+                                color = if (cls.startTime == "Recorded") MaterialTheme.colorScheme.secondary else Color.Gray
                             )
                         }
-                        Text(days, fontSize = 12.sp, color = Color(0xFF5C6BC0))
+                        Text(days, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -877,7 +877,7 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
             }
             Text("Study Settings", fontWeight = FontWeight.Black,
                 fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -922,17 +922,17 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
             }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)
             ) { Text("Save Settings", fontWeight = FontWeight.Bold) }
 
-            if (saved) Text("✅ Saved!", color = Color(0xFF4CAF50), fontWeight = FontWeight.SemiBold)
+            if (saved) Text("Saved", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
 
             HorizontalDivider()
 
             // Manage Classes
-            Text("📅 Manage Classes", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("Delete coaching classes here", fontSize = 12.sp, color = Color.Gray)
+            Text("Manage Classes", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("Delete coaching classes here", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             val classes = info.studyClasses.toList()
             if (classes.isEmpty()) {
-                Text("No classes added yet", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp)
+                Text("No classes added yet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     classes.forEach { cls ->
@@ -946,12 +946,12 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
                                     Column(Modifier.weight(1f)) {
                                         Text(cls.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                         Text("${cls.subject} · ${cls.durationHours}h · ${cls.startTime}",
-                                            fontSize = 12.sp, color = Color.Gray)
-                                        Text(days, fontSize = 11.sp, color = Color(0xFF5C6BC0))
+                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(days, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                     IconButton(onClick = { confirmDelete = true }, Modifier.size(28.dp)) {
                                         Icon(Icons.Default.Delete, null,
-                                            tint = Color(0xFF884444), modifier = Modifier.size(18.dp))
+                                            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (confirmDelete) {
@@ -972,11 +972,11 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
             HorizontalDivider()
             Text("📱 Study App Tracking", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text("Screen time from these apps is automatically logged as study hours",
-                fontSize = 12.sp, color = Color.Gray)
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             val trackedApps = info.studyApps.toList()
             if (trackedApps.isEmpty()) {
-                Text("No apps added yet", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp)
+                Text("No apps added yet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     trackedApps.forEach { pkg ->
@@ -997,7 +997,7 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
                                 appPickerRefresh++
                             }, Modifier.size(24.dp)) {
                                 Icon(Icons.Default.Delete, null,
-                                    tint = Color(0xFF555555), modifier = Modifier.size(16.dp))
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1028,7 +1028,7 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
                         val added = pkg in info.studyApps
                         Row(Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (added) Color(0xFF0A2E0A) else MaterialTheme.colorScheme.background)
+                            .background(if (added) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.background)
                             .clickable {
                                 if (!added) {
                                     info.studyApps = info.studyApps.toMutableSet().apply { add(pkg) }
@@ -1040,7 +1040,7 @@ private fun StudySettingsScreen(vm: StudyTrackerViewModel, onBack: () -> Unit) {
                             .padding(12.dp),
                             Arrangement.SpaceBetween, Alignment.CenterVertically) {
                             Text(name, fontSize = 13.sp)
-                            if (added) Text("✓", color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
+                            if (added) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1056,8 +1056,8 @@ private fun MiniStatCard(emoji: String, value: String, label: String, modifier: 
     Box(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.background)
-            .border(1.dp, Color(0xFF222244), RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
     ) {
         Column(Modifier.padding(12.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1072,13 +1072,13 @@ private fun MiniStatCard(emoji: String, value: String, label: String, modifier: 
 @Composable
 private fun DarkCard(
     modifier: Modifier = Modifier,
-    accentColor: Color = Color(0xFF222244),
+    accentColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.background)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(1.dp, accentColor, RoundedCornerShape(14.dp))
     ) {
         Column(Modifier.padding(14.dp), content = content)

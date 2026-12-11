@@ -463,7 +463,7 @@ fun ProgressStatsSection(
                     progress = { animatedSuccessRate },
                     modifier = Modifier.size(200.dp),
                     strokeWidth = 12.dp,
-                    trackColor = Color(0xFF2A2A2A),
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     color = when {
                         successRate >= 80f -> Color(0xFF4CAF50) // Green
                         successRate >= 60f -> Color(0xFF8BC34A) // Light Green
@@ -640,7 +640,7 @@ fun CalendarSection(
                                 .background(
                                     when {
                                         isCompleted -> MaterialTheme.colorScheme.primary
-                                        isToday -> Color(0xFF2A2A2A)
+                                        isToday -> MaterialTheme.colorScheme.surfaceContainerHighest
                                         else -> Color.Transparent
                                     }
                                 )
@@ -910,7 +910,7 @@ fun CalendarDialog(
                                                         alpha = 0.8f
                                                     )
 
-                                                    isToday -> Color(0xFF2A2A2A)
+                                                    isToday -> MaterialTheme.colorScheme.surfaceContainerHighest
                                                     else -> Color.Transparent
                                                 }
                                             )

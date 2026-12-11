@@ -427,7 +427,7 @@ class MainActivity : ComponentActivity() {
                             neth.iecal.questphone.app.screens.game.BossBattleScreen(navController)
                         }
                         composable(RootRoute.QuestChains.route) {
-                            neth.iecal.questphone.app.screens.quest.QuestChainsScreen(navController)
+                            ListAllQuests(navController)
                         }
                         composable(RootRoute.RivalScreen.route) {
                             neth.iecal.questphone.app.screens.game.RivalScreen(navController)

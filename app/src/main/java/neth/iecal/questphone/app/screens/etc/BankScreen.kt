@@ -777,7 +777,7 @@ fun PriceChart(prices: List<Float>, lineColor: Color, modifier: Modifier = Modif
 
         // Grid
         repeat(3) { k ->
-            drawLine(Color.Gray.copy(alpha = 0.1f), Offset(0f, h * (k + 1) / 4f), Offset(w, h * (k + 1) / 4f), 1f)
+            drawLine(gridColor, Offset(0f, h * (k + 1) / 4f), Offset(w, h * (k + 1) / 4f), 1f)
         }
 
         // Line
@@ -787,7 +787,7 @@ fun PriceChart(prices: List<Float>, lineColor: Color, modifier: Modifier = Modif
 
         // Dot
         drawCircle(lineColor, 5f, Offset(xi(prices.size-1), yp(prices.last())))
-        drawCircle(Color.White, 2.5f, Offset(xi(prices.size-1), yp(prices.last())))
+        drawCircle(dotColor, 2.5f, Offset(xi(prices.size-1), yp(prices.last())))
     }
 }
 

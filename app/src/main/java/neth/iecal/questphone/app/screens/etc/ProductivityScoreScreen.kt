@@ -1,20 +1,18 @@
 package neth.iecal.questphone.app.screens.etc
 
 import android.content.Context
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -23,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,10 +40,10 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 data class ScoreBreakdown(
-    val questScore: Int,       // 0-40: based on quest completion %
-    val studyScore: Int,       // 0-30: based on study app time vs quota
-    val screenTimeScore: Int,  // 0-20: lower screen time = higher score
-    val streakScore: Int,      // 0-10: based on current streak
+    val questScore: Int,
+    val studyScore: Int,
+    val screenTimeScore: Int,
+    val streakScore: Int,
     val total: Int,
     val grade: String,
     val commentary: String
@@ -70,11 +67,9 @@ class ProductivityScoreViewModel @Inject constructor(
             val completed = active.count { it.last_completed_on == today }
             val total = active.size
 
-            // Quest score: 0-40
             val questPct = if (total > 0) completed.toFloat() / total else 0f
             val questScore = (questPct * 40).toInt()
 
-            // Study score: 0-30 — combines screen time + class completions
             val helper = UsageStatsHelper(context)
             val stats = helper.getForegroundStatsByDay(LocalDate.now())
             val studyMs = stats.filter { it.packageName in u.studyApps }.sumOf { it.totalTime }
@@ -85,16 +80,14 @@ class ProductivityScoreViewModel @Inject constructor(
             val studyPct = if (quotaHours > 0) (totalStudyHours / quotaHours).coerceIn(0f, 1f) else 0f
             val studyScore = (studyPct * 30).toInt()
 
-            // Screen time score: 0-20 (target: < 3h total = full score)
             val totalMs = stats.sumOf { it.totalTime }
             val targetMs = TimeUnit.HOURS.toMillis(3)
             val screenFraction = (1f - (totalMs.toFloat() / (targetMs * 2))).coerceIn(0f, 1f)
             val screenScore = (screenFraction * 20).toInt()
 
-            // Streak score: 0-10
             val streakScore = minOf(u.streak.currentStreak, 10)
-
             val totalScore = questScore + studyScore + screenScore + streakScore
+
             val grade = when {
                 totalScore >= 90 -> "S"
                 totalScore >= 80 -> "A"
@@ -104,15 +97,14 @@ class ProductivityScoreViewModel @Inject constructor(
                 else -> "F"
             }
             val commentary = when (grade) {
-                "S" -> "Legendary. You're in the top 1% today. 🏆"
-                "A" -> "Excellent performance. Keep this momentum. ⚡"
-                "B" -> "Solid day. A bit more focus and you hit S-rank."
-                "C" -> "Average. You know you can do better."
-                "D" -> "Struggling today. One quest at a time."
-                else -> "Today is not your day. But tomorrow can be. Start now."
+                "S" -> "Top 1% execution today."
+                "A" -> "Strong performance. Keep this momentum."
+                "B" -> "Solid day. A bit more focus pushes you to S-rank."
+                "C" -> "Average output. Tighten your schedule."
+                "D" -> "Slow day. Finish one quest at a time."
+                else -> "Reset and win tomorrow."
             }
 
-            // Save to UserInfo
             u.lastProductivityScore = totalScore
             u.lastProductivityDate = today
             userRepository.saveUserInfo()
@@ -122,55 +114,44 @@ class ProductivityScoreViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductivityScoreScreen(navController: NavController, vm: ProductivityScoreViewModel = hiltViewModel()) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val score by vm.score.collectAsState()
 
     LaunchedEffect(Unit) { vm.load(context) }
 
     val gradeColor = when (score?.grade) {
-        "S" -> Color(0xFFFFD700)
-        "A" -> Color(0xFF4CAF50)
-        "B" -> Color(0xFF2196F3)
-        "C" -> Color(0xFFFF9800)
-        "D" -> Color(0xFFFF5722)
-        else -> Color(0xFFE53935)
+        "S", "A" -> cs.primary
+        "B" -> cs.secondary
+        "C" -> cs.tertiary
+        else -> cs.error
     }
 
-    // Animate score from 0 to actual
     val animScore by animateIntAsState(
         targetValue = score?.total ?: 0,
-        animationSpec = tween(1200, easing = EaseOutCubic),
+        animationSpec = tween(900, easing = EaseOutCubic),
         label = "score"
     )
 
     Scaffold(
+        containerColor = cs.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Productivity Score", fontWeight = FontWeight.Black,
-                            fontSize = 18.sp, color = Color(0xFFFFFFFF))
-                        Text("Today's performance", fontSize = 11.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.4f))
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                windowInsets = WindowInsets(0)
+            SettingsTopBar(
+                title = "Productivity Score",
+                subtitle = "Today's performance",
+                onBack = { navController.popBackStack() }
             )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0)
+        }
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
         ) {
             if (score == null) {
                 item {
@@ -183,76 +164,101 @@ fun ProductivityScoreScreen(navController: NavController, vm: ProductivityScoreV
             val s = score!!
 
             item {
-                // Big score ring — dark RPG card
-                Box(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, gradeColor.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
-                ) {
+                SettingsSectionCard {
                     Column(
-                        Modifier.padding(28.dp).fillMaxWidth(),
+                        modifier = Modifier
+                            .padding(24.dp)
+                            .fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(Modifier.size(180.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(172.dp), contentAlignment = Alignment.Center) {
+                            val trackColor = cs.surfaceContainerHighest
                             Canvas(Modifier.fillMaxSize()) {
-                                val stroke = 20f
+                                val stroke = 18f
                                 val sweep = (animScore / 100f) * 270f
-                                drawArc(Color(0xFF1A1A1A), startAngle = 135f, sweepAngle = 270f,
-                                    useCenter = false, style = Stroke(stroke, cap = StrokeCap.Round))
-                                drawArc(gradeColor, startAngle = 135f, sweepAngle = sweep,
-                                    useCenter = false, style = Stroke(stroke, cap = StrokeCap.Round))
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 135f,
+                                    sweepAngle = 270f,
+                                    useCenter = false,
+                                    style = Stroke(stroke, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = gradeColor,
+                                    startAngle = 135f,
+                                    sweepAngle = sweep,
+                                    useCenter = false,
+                                    style = Stroke(stroke, cap = StrokeCap.Round)
+                                )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("$animScore", fontSize = 48.sp,
-                                    fontWeight = FontWeight.Black, color = gradeColor)
-                                Text("/100", fontSize = 14.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.4f))
+                                Text(
+                                    text = "$animScore",
+                                    fontSize = 44.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = gradeColor
+                                )
+                                Text(
+                                    text = "/ 100",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant
+                                )
                             }
                         }
-                        Text("Grade ${s.grade}", fontSize = 32.sp,
-                            fontWeight = FontWeight.Black, color = gradeColor)
-                        Text(s.commentary, textAlign = TextAlign.Center,
-                            fontSize = 13.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.5f))
+                        Text(
+                            text = "Grade ${s.grade}",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                            color = gradeColor
+                        )
+                        Text(
+                            text = s.commentary,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
                     }
                 }
             }
 
             item {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.background)
-                        .border(1.dp, Color(0xFF222244), RoundedCornerShape(16.dp))
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Score Breakdown", fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFFFFF), fontSize = 15.sp)
-                        ScoreBar("⚔️ Quests", s.questScore, 40, Color(0xFF2196F3))
-                        ScoreBar("📚 Study Time", s.studyScore, 30, Color(0xFF4CAF50))
-                        ScoreBar("📱 Screen Time", s.screenTimeScore, 20, Color(0xFFFF9800))
-                        ScoreBar("🔥 Streak Bonus", s.streakScore, 10, Color(0xFFFFD700))
+                SettingsSectionHeader("Score Breakdown")
+                SettingsSectionCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        ScoreBar("Quests", s.questScore, 40, cs.primary)
+                        ScoreBar("Study Time", s.studyScore, 30, cs.secondary)
+                        ScoreBar("Screen Time", s.screenTimeScore, 20, cs.tertiary)
+                        ScoreBar("Streak Bonus", s.streakScore, 10, cs.primary)
                     }
                 }
             }
 
             item {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("How it's calculated", fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFFFFFFF), fontSize = 13.sp)
+                SettingsSectionHeader("Formula")
+                SettingsSectionCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf(
-                            "⚔️ Quests (40pts) — completion % × 40",
-                            "📚 Study (30pts) — study time vs daily quota",
-                            "📱 Screen (20pts) — lower total screen time = more points",
-                            "🔥 Streak (10pts) — 1pt per streak day, max 10"
+                            "Quests (40 pts) - daily quest completion ratio",
+                            "Study (30 pts) - study hours vs daily quota",
+                            "Screen Time (20 pts) - lower usage earns more points",
+                            "Streak (10 pts) - 1 point per streak day, capped at 10"
                         ).forEach {
-                            Text(it, fontSize = 12.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.4f))
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -263,17 +269,25 @@ fun ProductivityScoreScreen(navController: NavController, vm: ProductivityScoreV
 
 @Composable
 private fun ScoreBar(label: String, value: Int, max: Int, color: Color) {
+    val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Text(label, fontSize = 13.sp, color = Color(0xFFFFFFFF).copy(alpha = 0.7f))
-            Text("$value / $max", fontSize = 13.sp,
-                fontWeight = FontWeight.Bold, color = color)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+            Text(
+                "$value / $max",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = color
+            )
         }
         LinearProgressIndicator(
-            progress = { value.toFloat() / max },
-            Modifier.fillMaxWidth().height(8.dp),
+            progress = { (value.toFloat() / max).coerceIn(0f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp)),
             color = color,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            trackColor = cs.surfaceContainerHighest,
             strokeCap = StrokeCap.Round
         )
     }

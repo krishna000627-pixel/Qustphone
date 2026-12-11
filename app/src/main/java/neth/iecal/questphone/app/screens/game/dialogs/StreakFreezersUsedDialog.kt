@@ -23,8 +23,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SurfaceDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,12 +135,15 @@ fun StreakFreezersUsedDialog(
 
     Dialog(onDismissRequest = onDismiss) {
 
-        Box(
-            contentAlignment = Alignment.Center,
+        val cs = MaterialTheme.colorScheme
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
             modifier = Modifier
                 .graphicsLayer { scaleX = dialogScale.value; scaleY = dialogScale.value }
-                .clip(RoundedCornerShape(24.dp))
         ) {
+        Box(contentAlignment = Alignment.Center) {
 
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawCircle(
@@ -184,7 +193,7 @@ fun StreakFreezersUsedDialog(
                     ) {
                         Text(
                             text = "STREAK PRESERVED",
-                            color = IceWhite,
+                            color = cs.onSurface,
                             fontSize = 26.sp,
                             fontWeight = FontWeight.Black,
                             textAlign = TextAlign.Center,
@@ -193,14 +202,14 @@ fun StreakFreezersUsedDialog(
 
                         Text(
                             text = "Current Streak: ${streakData.currentStreak} Days",
-                            color = GlacialBlue,
+                            color = cs.primary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                         )
 
                         Text(
                             text = "XP Earned: +$xpEarned",
-                            color = IceWhite.copy(alpha = 0.9f),
+                            color = cs.onSurfaceVariant,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -214,8 +223,8 @@ fun StreakFreezersUsedDialog(
                             },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = GlacialBlue,
-                                contentColor = DeepNavy
+                                containerColor = cs.primary,
+                                contentColor = cs.onPrimary
                             )
                         ) {
                             Text("CONTINUE", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -223,6 +232,7 @@ fun StreakFreezersUsedDialog(
                     }
                 }
             }
+        }
         }
     }
 }

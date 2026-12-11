@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +71,8 @@ fun LevelUpDialog(
     coinReward: Int
 ) {
     val context = LocalContext.current
-    val textColor = LocalCustomTheme.current.getExtraColorScheme().dialogText
+    val cs = MaterialTheme.colorScheme
+    val textColor = cs.onSurface
 
     val previousLevel = newLevel - 1
 
@@ -121,16 +125,17 @@ fun LevelUpDialog(
         onDismissRequest = onDismiss,
     ) {
         // Top-level centering using fillMaxSize and Center alignments
-        Box(
-            modifier = Modifier
-                .fillMaxSize(),
-            contentAlignment = Alignment.Center
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight()
-                    .padding(horizontal = 32.dp, vertical = 24.dp),
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -208,13 +213,7 @@ fun LevelUpDialog(
                             text = "LEVEL UP!",
                             fontSize = 28.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            style = TextStyle(
-                                shadow = Shadow(
-                                    color = Color(0xFF000000),
-                                    offset = Offset(4f, 4f),
-                                    blurRadius = 8f
-                                )
-                            )
+                            color = cs.primary
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 

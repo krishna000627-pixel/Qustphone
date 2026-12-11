@@ -12,6 +12,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -433,7 +434,8 @@ fun StreakUpDialog(
                         .graphicsLayer {
                             translationY = (1f - scaleAnimation.value) * 100f
                         },
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 ) {
                     Column(
                         modifier = Modifier
@@ -459,7 +461,7 @@ fun StreakUpDialog(
                                 .fillMaxWidth(0.7f)
                                 .padding(top = 16.dp),
                         ) {
-                            Text("Collect $xpEarned xp", fontSize = 16.sp)
+                            Text("Collect +$xpEarned XP", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -22,7 +22,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import neth.iecal.questphone.app.theme.LocalCustomTheme
+import androidx.compose.foundation.BorderStroke
+import neth.iecal.questphone.app.screens.etc.SettingsTopBar
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -151,16 +152,9 @@ private val ALL_FACTS = listOf(
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleDatabaseScreen(navController: NavController) {
-    val theme = LocalCustomTheme.current
-    val primary = theme.getRootColorScheme().primary
-    val background = theme.getRootColorScheme().background
-    val surface = theme.getRootColorScheme().surface
-    val onBackground = theme.getRootColorScheme().onBackground
-    val onSurface = theme.getRootColorScheme().onSurface
-
+    val cs = MaterialTheme.colorScheme
     var selectedCategory by remember { mutableStateOf<FactCategory?>(null) }
     var seed by remember { mutableStateOf(0) }
 
@@ -173,32 +167,23 @@ fun PeopleDatabaseScreen(navController: NavController) {
     val listState = rememberLazyListState()
 
     Scaffold(
+        containerColor = cs.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Knowledge Feed", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            "${ALL_FACTS.size} facts across 5 categories",
-                            fontSize = 11.sp,
-                            color = onBackground.copy(alpha = 0.5f)
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            SettingsTopBar(
+                title = "Knowledge Feed",
+                subtitle = "${ALL_FACTS.size} facts across ${FactCategory.entries.size} categories",
+                onBack = { navController.popBackStack() },
                 actions = {
                     IconButton(onClick = { seed++ }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Shuffle")
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Shuffle",
+                            tint = cs.onSurfaceVariant
+                        )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = background)
+                }
             )
-        },
-        containerColor = background
+        }
     ) { padding ->
         LazyColumn(
             state = listState,
@@ -207,20 +192,17 @@ fun PeopleDatabaseScreen(navController: NavController) {
                 .padding(padding),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            // Category filter row
             item {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
                         CategoryChip(
                             label = "All",
                             selected = selectedCategory == null,
-                            primary = primary,
-                            onBackground = onBackground,
                             onClick = { selectedCategory = null }
                         )
                     }
@@ -228,33 +210,26 @@ fun PeopleDatabaseScreen(navController: NavController) {
                         CategoryChip(
                             label = cat.label,
                             selected = selectedCategory == cat,
-                            primary = primary,
-                            onBackground = onBackground,
                             onClick = { selectedCategory = cat }
                         )
                     }
                 }
             }
 
-            // Fact cards
             items(displayed, key = { it.text }) { fact ->
-                FactCard(
-                    fact = fact,
-                    primary = primary,
-                    surface = surface,
-                    onSurface = onSurface,
-                    onBackground = onBackground
-                )
+                FactCard(fact = fact)
             }
 
-            // Shuffle button at bottom
             item {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Button(
                         onClick = { seed++ },
-                        colors = ButtonDefaults.buttonColors(containerColor = primary),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -271,52 +246,45 @@ fun PeopleDatabaseScreen(navController: NavController) {
 private fun CategoryChip(
     label: String,
     selected: Boolean,
-    primary: Color,
-    onBackground: Color,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) primary else primary.copy(alpha = 0.1f))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) cs.primary else cs.surfaceContainerLow,
+        border = if (selected) null else BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
     ) {
         Text(
             text = label,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) Color.White else onBackground.copy(alpha = 0.7f)
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         )
     }
 }
 
 @Composable
-private fun FactCard(
-    fact: Fact,
-    primary: Color,
-    surface: Color,
-    onSurface: Color,
-    onBackground: Color
-) {
+private fun FactCard(fact: Fact) {
+    val cs = MaterialTheme.colorScheme
     val categoryColor = when (fact.category) {
-        FactCategory.SCIENCE   -> Color(0xFF0284C7)
-        FactCategory.MYTH      -> Color(0xFFDC2626)
-        FactCategory.JOKE      -> Color(0xFF16A34A)
-        FactCategory.DISCOVERY -> Color(0xFF7C3AED)
-        FactCategory.FAMOUS    -> Color(0xFFD97706)
+        FactCategory.SCIENCE   -> cs.primary
+        FactCategory.MYTH      -> cs.error
+        FactCategory.JOKE      -> cs.tertiary
+        FactCategory.DISCOVERY -> cs.secondary
+        FactCategory.FAMOUS    -> cs.primary
     }
 
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Category label
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
@@ -336,7 +304,7 @@ private fun FactCard(
                 text = fact.text,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Normal,
-                color = onSurface,
+                color = cs.onSurface,
                 lineHeight = 22.sp
             )
         }

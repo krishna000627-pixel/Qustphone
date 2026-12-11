@@ -5,28 +5,22 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import neth.iecal.questphone.core.rpg.AppNameResolver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import kotlinx.coroutines.delay
 
 @Composable
@@ -37,12 +31,12 @@ fun UnlockAppDialog(
     pkgName: String,
     minutesPerFiveCoins: Int
 ) {
+    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val maxSpendableCoins = coins - (coins % 5)
     var coinsToSpend by remember { mutableIntStateOf(5) }
     var secsLeft by remember { mutableIntStateOf(10) }
 
-    // Countdown — auto-dismiss at 0
     LaunchedEffect(Unit) {
         while (secsLeft > 0) {
             delay(1000)
@@ -52,30 +46,27 @@ fun UnlockAppDialog(
     }
 
     val appName = remember(pkgName) {
-        try { context.packageManager.getApplicationInfo(pkgName, 0)
-            .loadLabel(context.packageManager).toString() }
-        catch (_: Exception) { pkgName }
+        try {
+            context.packageManager.getApplicationInfo(pkgName, 0)
+                .loadLabel(context.packageManager).toString()
+        } catch (_: Exception) {
+            pkgName
+        }
     }
 
-    // Breathing animation
     val breath = rememberInfiniteTransition(label = "breath")
     val breathScale by breath.animateFloat(
-        initialValue = 0.97f, targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(tween(4000), RepeatMode.Reverse),
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(tween(3500), RepeatMode.Reverse),
         label = "bs"
-    )
-    // Countdown ring pulse
-    val ring = rememberInfiniteTransition(label = "ring")
-    val ringAlpha by ring.animateFloat(
-        initialValue = 0.15f, targetValue = 0.4f,
-        animationSpec = infiniteRepeatable(tween(1000), RepeatMode.Reverse),
-        label = "ra"
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(cs.background)
+            .systemBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -83,142 +74,111 @@ fun UnlockAppDialog(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 40.dp)
+                .padding(horizontal = 32.dp)
         ) {
-
-            // Breathing circle
-            Box(
+            Surface(
+                shape = CircleShape,
+                color = cs.primaryContainer.copy(alpha = 0.35f),
+                border = BorderStroke(2.dp, cs.primary.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .scale(breathScale)
-                    .size(180.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                Color(0xFF00BCD4).copy(alpha = ringAlpha),
-                                Color.Transparent
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
+                    .size(156.dp)
             ) {
-                Text(
-                    text = "$secsLeft",
-                    fontSize = 64.sp,
-                    fontWeight = FontWeight.Thin,
-                    color = Color(0xFF00BCD4)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "$secsLeft",
+                        fontSize = 56.sp,
+                        fontWeight = FontWeight.Light,
+                        color = cs.primary
+                    )
+                }
             }
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(28.dp))
 
             Text(
-                "PAUSE",
-                fontSize = 11.sp,
-                color = Color(0xFF00BCD4).copy(alpha = 0.6f),
+                text = "PAUSE",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 4.sp
+                letterSpacing = 3.sp
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             Text(
-                "Do you really want to open\n$appName?",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Light,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                lineHeight = 30.sp
+                text = "Do you really want to open\n$appName?",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Medium,
+                color = cs.onBackground,
+                textAlign = TextAlign.Center
             )
 
             Spacer(Modifier.height(8.dp))
 
             Text(
-                "Take a breath. Is this worth your time?",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Light
+                text = "Take a breath. Is this worth your time?",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(36.dp))
 
-            // Coin selector
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                TextButton(
+                FilledTonalButton(
                     onClick = { if (coinsToSpend > 5) coinsToSpend -= 5 },
-                    enabled = coinsToSpend > 5
+                    enabled = coinsToSpend > 5,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text(
-                        "−5",
-                        fontSize = 20.sp,
-                        color = if (coinsToSpend > 5) Color(0xFF00BCD4) else Color.White.copy(alpha = 0.2f)
-                    )
+                    Text("-5", fontWeight = FontWeight.Bold)
                 }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 20.dp)
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 ) {
                     Text(
-                        "$coinsToSpend",
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Thin,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "$coinsToSpend",
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onBackground
                     )
                     Text(
-                        "coins → ${coinsToSpend / 5 * minutesPerFiveCoins} min",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                        text = "coins -> ${coinsToSpend / 5 * minutesPerFiveCoins} min",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant
                     )
                 }
 
-                TextButton(
+                FilledTonalButton(
                     onClick = { if (coinsToSpend + 5 <= maxSpendableCoins) coinsToSpend += 5 },
-                    enabled = coinsToSpend + 5 <= maxSpendableCoins
+                    enabled = coinsToSpend + 5 <= maxSpendableCoins,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text(
-                        "+5",
-                        fontSize = 20.sp,
-                        color = if (coinsToSpend + 5 <= maxSpendableCoins) Color(0xFF00BCD4) else Color.White.copy(alpha = 0.2f)
-                    )
+                    Text("+5", fontWeight = FontWeight.Bold)
                 }
             }
 
             Spacer(Modifier.height(32.dp))
 
-            // Open button
             Button(
                 onClick = { onConfirm(coinsToSpend) },
                 modifier = Modifier
-                    .fillMaxWidth(0.65f)
-                    .height(52.dp),
-                shape = RoundedCornerShape(26.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF00BCD4).copy(alpha = 0.15f),
-                    contentColor = Color(0xFF00BCD4)
-                )
+                    .fillMaxWidth(0.7f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Text(
-                    "Open App",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 1.sp
-                )
+                Text("Open App", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Skip / dismiss
             TextButton(onClick = onDismiss) {
-                Text(
-                    "Skip",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                )
+                Text("Skip", color = cs.onSurfaceVariant)
             }
         }
     }
