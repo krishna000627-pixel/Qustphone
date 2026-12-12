@@ -995,20 +995,32 @@ fun LauncherSettingsScreen(
                                     onClick = { navigateSafe(RootRoute.MyLifeSettings.route) }
                                 )
                             }
-                            if (matches(SettingsCategory.LIFE, "study", "chapters", "homework", "attendance", "marks", "syllabus")) {
+                            if (matches(SettingsCategory.LIFE, "study", "chapters", "attendance", "marks", "syllabus")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.MenuBook,
                                     title = "Study Suite",
-                                    subtitle = "Classes, Homework & Test Tracker · Synced with QuestBlock",
+                                    subtitle = "Attendance, Syllabus & Marks · Synced with QuestBlock",
                                     onClick = { navigateSafe(RootRoute.StudySuite.route) }
                                 )
                             }
-                            if (matches(SettingsCategory.LIFE, "people", "contacts", "database")) {
+                            if (matches(SettingsCategory.LIFE, "people", "contacts", "database", "syco")) {
                                 SettingsNavRow(
                                     icon = Icons.Rounded.Groups,
                                     title = "People Database",
-                                    subtitle = "Personal notes and reminders about people",
-                                    onClick = { navigateSafe(RootRoute.PeopleDatabase.route) }
+                                    subtitle = "Open syco.panth.krishna",
+                                    onClick = {
+                                        val launchIntent = context.packageManager.getLaunchIntentForPackage("syco.panth.krishna")
+                                        if (launchIntent != null) {
+                                            launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            runCatching { context.startActivity(launchIntent) }
+                                        } else {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "App (syco.panth.krishna) not installed",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
                                 )
                             }
                         }
