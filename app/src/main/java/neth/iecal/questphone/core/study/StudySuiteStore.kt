@@ -278,7 +278,11 @@ object StudySuiteStore {
 
     fun getAttendanceEffective(ctx: Context, day: String, slot: String): String {
         val raw = getAttendanceRaw(ctx, day, slot)
-        return if (raw.isEmpty() && isSunday(day)) "H" else raw
+        return when {
+            raw == "H" -> "L"
+            raw.isEmpty() && slot == "s" && isSunday(day) -> "L"
+            else -> raw
+        }
     }
 
     fun setAttendance(ctx: Context, day: String, slot: String, status: String) {
@@ -435,13 +439,24 @@ object StudySuiteStore {
 
     fun applyRemote(ctx: Context, kv: JSONObject?, homeworkJson: String?) {
         if (kv != null) {
-            val ed = kvSp(ctx).edit()
+            val sp = kvSp(ctx)
+            val ed = sp.edit()
+            val incomingKeys = HashSet<String>()
             val keys = kv.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
                 if (k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) {
+                    incomingKeys.add(k)
                     val v = kv.optString(k, "")
                     if (v.isEmpty()) ed.remove(k) else ed.putString(k, v)
+                }
+            }
+            sp.all.keys.forEach { existing ->
+                if (existing != "att_start" &&
+                    (existing.startsWith("chap_") || existing.startsWith("att_") || existing.startsWith("marks_")) &&
+                    existing !in incomingKeys
+                ) {
+                    ed.remove(existing)
                 }
             }
             ed.apply()

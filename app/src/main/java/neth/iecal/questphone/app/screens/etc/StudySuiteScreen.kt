@@ -53,6 +53,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,13 +100,15 @@ fun StudySuiteScreen(navController: NavController) {
     val cs = MaterialTheme.colorScheme
     var page by remember { mutableStateOf<StudyPage>(StudyPage.Hub) }
     var tick by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val mirrorTel by AutoMirrorEngine.telemetry.collectAsState()
 
     LaunchedEffect(Unit) {
-        AutoMirrorEngine.triggerSync(ctx, debounceMs = 0L)
-        delay(450)
+        AutoMirrorEngine.runMirrorExchange(ctx)
         tick++
-        delay(800)
-        tick++
+    }
+    LaunchedEffect(mirrorTel.lastMirrorAt) {
+        if (mirrorTel.lastMirrorAt > 0L) tick++
     }
 
     fun goBack() {
@@ -161,9 +166,15 @@ fun StudySuiteScreen(navController: NavController) {
                     if (page is StudyPage.Hub) {
                         Surface(
                             onClick = {
-                                AutoMirrorEngine.triggerSync(ctx, debounceMs = 0L)
-                                tick++
-                                Toast.makeText(ctx, "Synced with QuestBlock", Toast.LENGTH_SHORT).show()
+                                scope.launch {
+                                    val ok = AutoMirrorEngine.runMirrorExchange(ctx)
+                                    tick++
+                                    Toast.makeText(
+                                        ctx,
+                                        if (ok) "Synced with QuestBlock" else "QuestBlock sync unavailable",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             },
                             shape = RoundedCornerShape(999.dp),
                             color = cs.surfaceVariant.copy(alpha = 0.6f),
@@ -380,7 +391,7 @@ private fun QuickAttRow(label: String, current: String, onSelect: (String) -> Un
             color = cs.onSurface,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("P" to "Present", "A" to "Absent", "H" to "Holiday").forEach { (code, text) ->
+            listOf("P" to "Present", "A" to "Absent", "L" to "Holiday").forEach { (code, text) ->
                 val selected = current == code
                 val bg = when {
                     !selected -> cs.surfaceVariant.copy(alpha = 0.55f)
