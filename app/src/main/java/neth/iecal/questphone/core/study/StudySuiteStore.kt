@@ -5,39 +5,185 @@ import neth.iecal.questphone.core.sync.AutoMirrorEngine
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-data class StudySubject(val id: String, val name: String, val totalChapters: Int)
-data class StudyExam(val id: String, val name: String)
-data class MockTestEntry(val id: Long, val title: String, val scored: Float, val total: Float, val dateStr: String)
-data class StudyHomework(
-    val id: Long,
-    val subj: String,
-    val text: String,
-    val due: Long,
-    val doneAt: Long = 0L,
+data class StudySubject(
+    val id: String,
+    val name: String,
+    val accentHex: Long,
+    val chapters: List<String>,
+    val groups: List<Pair<Int, String>> = emptyList(),
 ) {
-    val done: Boolean get() = doneAt > 0L
+    val totalChapters: Int get() = chapters.size
 }
 
+data class StudyExam(val id: String, val name: String)
+
+data class MockTestEntry(
+    val id: Long,
+    val title: String,
+    val scored: Float,
+    val total: Float,
+    val dateLabel: String,
+    val physics: String = "",
+    val chemistry: String = "",
+    val maths: String = "",
+) {
+    val pct: Float get() = if (total > 0f) (scored * 100f / total).coerceIn(0f, 100f) else 0f
+}
+
+/**
+ * 1:1 mirrored store for Study Suite (Attendance, 4-stage Syllabus Chapters, Tests & Mocks).
+ * Key format matches QuestBlock's SharedPreferences verbatim so AutoMirrorEngine syncs seamlessly:
+ * - Chapters: chap_taught_<id>, chap_copy_<id> (Wrote), chap_done_<id> (Learnt), chap_wrev_<id> (Revised)
+ * - Attendance: att_<yyyyMMdd>_s (School), att_<yyyyMMdd>_c1 (Coaching)
+ * - Marks: marks_<test>_<subj> ("got|max"), marks_mock_list (JSON array)
+ */
 object StudySuiteStore {
     private const val PREFS_KV = "qp_study_suite"
     private const val PREFS_HW = "qp_study_homework"
 
     val SUBJECTS = listOf(
-        StudySubject("P", "Physics", 14),
-        StudySubject("C", "Chemistry", 10),
-        StudySubject("M", "Maths", 13),
-        StudySubject("H", "Hindi", 12),
-        StudySubject("E", "English", 14),
+        StudySubject(
+            id = "P",
+            name = "Physics",
+            accentHex = 0xFF4FC3F7,
+            chapters = listOf(
+                "Electric Charge and Electric Field",
+                "Electrostatic Potential and Capacitance",
+                "Current Electricity",
+                "Moving Charges and Magnetism",
+                "Magnetism and Matter",
+                "Electromagnetic Induction",
+                "Alternating Current",
+                "Electromagnetic Waves",
+                "Ray Optics and Optical Instruments",
+                "Wave Optics",
+                "Dual Nature of Radiation and Matter",
+                "Atoms",
+                "Nuclei",
+                "Semiconductor Electronics: Materials, Devices and Simple Circuits",
+            ),
+        ),
+        StudySubject(
+            id = "C",
+            name = "Chemistry",
+            accentHex = 0xFF81C784,
+            chapters = listOf(
+                "Solutions",
+                "Electrochemistry",
+                "Chemical Kinetics",
+                "d- and f-block Elements",
+                "Co-ordination Compounds",
+                "Haloalkanes and Haloarenes",
+                "Alcohols, Phenols and Ethers",
+                "Aldehydes, Ketones and Carboxylic Acids",
+                "Amines",
+                "Bio-molecules",
+            ),
+        ),
+        StudySubject(
+            id = "M",
+            name = "Maths",
+            accentHex = 0xFFFFB74D,
+            chapters = listOf(
+                "Relations and Functions",
+                "Inverse Trigonometric Functions",
+                "Matrices",
+                "Determinants",
+                "Continuity and Differentiability (5A) + Differentiation (5B)",
+                "Application of Derivatives",
+                "Integration (7A) + Definite Integral (7B)",
+                "Application of Integrals",
+                "Differential Equations",
+                "Vector Algebra",
+                "Three-dimensional Geometry",
+                "Linear Programming",
+                "Probability",
+            ),
+        ),
+        StudySubject(
+            id = "H",
+            name = "हिन्दी",
+            accentHex = 0xFFE57373,
+            chapters = listOf(
+                "आत्मपरिचय / एक गीत—दिन जल्दी-जल्दी ढलता है!",
+                "पतंग",
+                "कविता के बहाने / बात सीधी थी पर",
+                "कैमरे में बंद अपाहिज",
+                "उषा",
+                "बादल राग",
+                "कवितावली (उत्तर कांड से) / लक्ष्मण-मूर्च्छा और राम का विलाप",
+                "रुबाइयाँ",
+                "छोटा मेरा खेत / बगुलों के पंख",
+                "भक्तिन",
+                "बाजार दर्शन",
+                "काले मेघा पानी दे",
+                "पहलवान की ढोलक",
+                "शिरीष के फूल",
+                "श्रम विभाजन और जाति-प्रथा / मेरी कल्पना का आदर्श समाज",
+                "सिल्वर वेडिंग",
+                "जूझ",
+                "अतीत में दबे पाँव",
+                "हिन्दी साहित्य का इतिहास",
+                "व्याकरण",
+                "पत्र-लेखन",
+                "अनुच्छेद लेखन",
+                "निबंध लेखन",
+                "अपठित बोध",
+                "अभिव्यक्ति और माध्यम",
+            ),
+            groups = listOf(
+                1 to "काव्य खण्ड",
+                10 to "गद्य खण्ड",
+                16 to "वितान भाग-2",
+                19 to "अन्य खण्ड",
+            ),
+        ),
+        StudySubject(
+            id = "E",
+            name = "English",
+            accentHex = 0xFFBA68C8,
+            chapters = listOf(
+                "The Last Lesson",
+                "Lost Spring",
+                "Deep Water",
+                "The Rattrap",
+                "Indigo",
+                "Poets and Pancakes",
+                "The Interview",
+                "Going Places",
+                "My Mother at Sixty-six",
+                "Keeping Quiet",
+                "A Thing of Beauty",
+                "A Roadside Stand",
+                "Aunt Jennifer's Tigers",
+                "The Third Level",
+                "The Tiger King",
+                "Journey to the End of the Earth",
+                "The Enemy",
+                "On the Face of It",
+                "Memories of Childhood",
+                "Reading Comprehension",
+                "Writing Skills",
+                "Grammar",
+            ),
+            groups = listOf(
+                1 to "Flamingo · Prose",
+                9 to "Flamingo · Poetry",
+                14 to "Vistas",
+                20 to "Sections",
+            ),
+        ),
     )
 
     val EXAMS = listOf(
         StudyExam("mt1", "MT 1"),
-        StudyExam("quarterly", "Quarterly"),
+        StudyExam("qtr", "Quarterly"),
         StudyExam("mt2", "MT 2"),
-        StudyExam("halfyearly", "Half-Yearly"),
+        StudyExam("half", "Half-yearly"),
         StudyExam("mt3", "MT 3"),
     )
 
@@ -49,96 +195,91 @@ object StudySuiteStore {
         AutoMirrorEngine.notifyLocalChange(ctx)
     }
 
-    // ── Chapters ──────────────────────────────────────────────────────────────
-    fun getDoneChapters(ctx: Context, subjId: String): Set<Int> {
-        val raw = kvSp(ctx).getString("chap_study_$subjId", "").orEmpty()
+    // ── 4-Stage Chapter System (Taught -> Wrote / Learnt -> Revised) ──────────
+    private fun readChapterSet(ctx: Context, kind: String, subjId: String): Set<Int> {
+        val raw = kvSp(ctx).getString("chap_${kind}_$subjId", "").orEmpty()
         return raw.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
     }
 
-    fun toggleChapter(ctx: Context, subjId: String, chapterNum: Int) {
-        val cur = getDoneChapters(ctx, subjId).toMutableSet()
-        if (chapterNum in cur) cur.remove(chapterNum) else cur.add(chapterNum)
-        kvSp(ctx).edit().putString("chap_study_$subjId", cur.sorted().joinToString(",")).apply()
-        notifySync(ctx)
+    private fun writeChapterSet(ctx: Context, kind: String, subjId: String, set: Set<Int>) {
+        kvSp(ctx).edit().putString("chap_${kind}_$subjId", set.sorted().joinToString(",")).apply()
     }
 
-    // ── Homework (1:1 compatible with QuestBlock Hw JSON) ─────────────────────
-    fun getHomeworkRaw(ctx: Context): String = hwSp(ctx).getString("items", "[]") ?: "[]"
+    fun getTaught(ctx: Context, subjId: String): Set<Int> = readChapterSet(ctx, "taught", subjId)
+    fun getWrote(ctx: Context, subjId: String): Set<Int> = readChapterSet(ctx, "copy", subjId)
+    fun getLearnt(ctx: Context, subjId: String): Set<Int> = readChapterSet(ctx, "done", subjId)
+    fun getRevised(ctx: Context, subjId: String): Set<Int> = readChapterSet(ctx, "wrev", subjId)
 
-    fun getHomework(ctx: Context): List<StudyHomework> = runCatching {
-        val arr = JSONArray(getHomeworkRaw(ctx))
-        List(arr.length()) { idx ->
-            val o = arr.getJSONObject(idx)
-            StudyHomework(
-                id = o.optLong("i", idx + 1L),
-                subj = o.optString("s", "P"),
-                text = o.optString("t", ""),
-                due = o.optLong("d", 0L),
-                doneAt = o.optLong("x", 0L),
-            )
+    fun toggleTaught(ctx: Context, subjId: String, n: Int) {
+        val t = getTaught(ctx, subjId).toMutableSet()
+        if (n in t) {
+            t.remove(n)
+            writeChapterSet(ctx, "taught", subjId, t)
+            writeChapterSet(ctx, "copy", subjId, getWrote(ctx, subjId) - n)
+        } else {
+            t.add(n)
+            writeChapterSet(ctx, "taught", subjId, t)
         }
-    }.getOrDefault(emptyList())
-
-    fun addHomework(ctx: Context, subj: String, text: String) {
-        val clean = text.trim()
-        if (clean.isBlank()) return
-        val arr = runCatching { JSONArray(getHomeworkRaw(ctx)) }.getOrDefault(JSONArray())
-        val nextId = hwSp(ctx).getLong("seq", System.currentTimeMillis() % 100000L) + 1L
-        hwSp(ctx).edit().putLong("seq", nextId).apply()
-        val now = System.currentTimeMillis()
-        val due = now + 24L * 60L * 60L * 1000L
-        arr.put(
-            JSONObject()
-                .put("i", nextId)
-                .put("s", subj)
-                .put("t", clean)
-                .put("d", due)
-                .put("c", 0)
-                .put("k", "")
-                .put("e", 25)
-                .put("a", now)
-                .put("x", 0L)
-                .put("o", false)
-                .put("p", false)
-                .put("r", 0)
-                .put("m", 0)
-        )
-        hwSp(ctx).edit().putString("items", arr.toString()).apply()
         notifySync(ctx)
     }
 
-    fun toggleHomeworkDone(ctx: Context, id: Long) {
-        val arr = runCatching { JSONArray(getHomeworkRaw(ctx)) }.getOrDefault(JSONArray())
-        val now = System.currentTimeMillis()
-        for (idx in 0 until arr.length()) {
-            val o = arr.getJSONObject(idx)
-            if (o.optLong("i") == id) {
-                val curDone = o.optLong("x", 0L) > 0L
-                o.put("x", if (curDone) 0L else now)
-                o.put("o", !curDone && now <= o.optLong("d", Long.MAX_VALUE))
-                break
-            }
+    /** Returns null on success, or a short message if prerequisite isn't met. */
+    fun toggleWrote(ctx: Context, subjId: String, n: Int): String? {
+        if (n !in getTaught(ctx, subjId)) return "Mark Taught first"
+        val cur = getWrote(ctx, subjId).toMutableSet()
+        if (!cur.add(n)) cur.remove(n)
+        writeChapterSet(ctx, "copy", subjId, cur)
+        notifySync(ctx)
+        return null
+    }
+
+    fun toggleLearnt(ctx: Context, subjId: String, n: Int): String? {
+        val cur = getLearnt(ctx, subjId).toMutableSet()
+        if (n !in cur && n !in getTaught(ctx, subjId)) return "Mark Taught first"
+        if (n in cur) {
+            cur.remove(n)
+            writeChapterSet(ctx, "done", subjId, cur)
+            writeChapterSet(ctx, "wrev", subjId, getRevised(ctx, subjId) - n)
+        } else {
+            cur.add(n)
+            writeChapterSet(ctx, "done", subjId, cur)
         }
-        hwSp(ctx).edit().putString("items", arr.toString()).apply()
         notifySync(ctx)
+        return null
     }
 
-    fun deleteHomework(ctx: Context, id: Long) {
-        val arr = runCatching { JSONArray(getHomeworkRaw(ctx)) }.getOrDefault(JSONArray())
-        val next = JSONArray()
-        for (idx in 0 until arr.length()) {
-            val o = arr.getJSONObject(idx)
-            if (o.optLong("i") != id) next.put(o)
-        }
-        hwSp(ctx).edit().putString("items", next.toString()).apply()
+    fun toggleRevised(ctx: Context, subjId: String, n: Int): String? {
+        if (n !in getLearnt(ctx, subjId)) return "Mark Learnt first"
+        val cur = getRevised(ctx, subjId).toMutableSet()
+        if (!cur.add(n)) cur.remove(n)
+        writeChapterSet(ctx, "wrev", subjId, cur)
         notifySync(ctx)
+        return null
     }
 
-    // ── Attendance (att_<yyyymmdd>_<s|c1|c2> = P|A) ───────────────────────────
-    fun todayAttKey(): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+    fun totalChaptersCount(): Int = SUBJECTS.sumOf { it.totalChapters }
+    fun totalStageCount(ctx: Context, kind: String): Int = SUBJECTS.sumOf { readChapterSet(ctx, kind, it.id).size }
 
-    fun getAttendance(ctx: Context, day: String, slot: String): String =
+    // ── Attendance (School = "s", Coaching = "c1" ONLY) ───────────────────────
+    fun dayKeyOffset(daysAgo: Int): String {
+        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -daysAgo) }
+        return SimpleDateFormat("yyyyMMdd", Locale.US).format(cal.time)
+    }
+
+    fun todayAttKey(): String = dayKeyOffset(0)
+
+    fun isSunday(dayKey: String): Boolean = runCatching {
+        val d = SimpleDateFormat("yyyyMMdd", Locale.US).parse(dayKey) ?: return false
+        Calendar.getInstance().apply { time = d }.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+    }.getOrDefault(false)
+
+    fun getAttendanceRaw(ctx: Context, day: String, slot: String): String =
         kvSp(ctx).getString("att_${day}_$slot", "").orEmpty()
+
+    fun getAttendanceEffective(ctx: Context, day: String, slot: String): String {
+        val raw = getAttendanceRaw(ctx, day, slot)
+        return if (raw.isEmpty() && isSunday(day)) "H" else raw
+    }
 
     fun setAttendance(ctx: Context, day: String, slot: String, status: String) {
         val ed = kvSp(ctx).edit()
@@ -147,19 +288,22 @@ object StudySuiteStore {
         notifySync(ctx)
     }
 
-    fun overallAttendanceStats(ctx: Context): Pair<Int, Int> {
+    fun slotAttendanceStats(ctx: Context, slot: String): Pair<Int, Int> {
         var present = 0
-        var total = 0
-        kvSp(ctx).all.forEach { (k, v) ->
-            if (k.startsWith("att_") && (k.endsWith("_s") || k.endsWith("_c1")) && v is String && (v == "P" || v == "A")) {
-                total++
-                if (v == "P") present++
+        var absent = 0
+        val suffix = "_$slot"
+        for ((k, v) in kvSp(ctx).all) {
+            if (k.startsWith("att_") && k.endsWith(suffix)) {
+                when (v?.toString()) {
+                    "P" -> present++
+                    "A" -> absent++
+                }
             }
         }
-        return present to total
+        return present to absent
     }
 
-    // ── Marks (marks_<testId>_<subj> = "got|max") ─────────────────────────────
+    // ── School & Board Exams (1:1 with QuestBlock MarksScreen) ────────────────
     fun maxMarksFor(testId: String, subjId: String): Int =
         if (testId.startsWith("mt")) 20 else if (subjId == "P" || subjId == "C") 70 else 80
 
@@ -167,8 +311,8 @@ object StudySuiteStore {
         val raw = kvSp(ctx).getString("marks_${testId}_$subjId", null) ?: return null
         val parts = raw.split('|')
         val got = parts.getOrNull(0)?.toFloatOrNull() ?: return null
-        val max = parts.getOrNull(1)?.toFloatOrNull() ?: maxMarksFor(testId, subjId).toFloat()
-        return got to max
+        val max = maxMarksFor(testId, subjId).toFloat()
+        return if (got in 0f..max) got to max else null
     }
 
     fun setMark(ctx: Context, testId: String, subjId: String, got: Float?) {
@@ -177,45 +321,69 @@ object StudySuiteStore {
             ed.remove("marks_${testId}_$subjId")
         } else {
             val max = maxMarksFor(testId, subjId)
-            val gotStr = if (got % 1f == 0f) got.toInt().toString() else String.format(Locale.US, "%.1f", got)
+            val clamped = got.coerceIn(0f, max.toFloat())
+            val gotStr = if (clamped % 1f == 0f) clamped.toInt().toString() else String.format(Locale.US, "%.1f", clamped)
             ed.putString("marks_${testId}_$subjId", "$gotStr|$max")
         }
         ed.apply()
         notifySync(ctx)
     }
 
+    fun examAveragePct(ctx: Context, testId: String): Float? {
+        var gotSum = 0f
+        var maxSum = 0f
+        for (s in SUBJECTS) {
+            val m = getMark(ctx, testId, s.id) ?: continue
+            gotSum += m.first
+            maxSum += m.second
+        }
+        return if (maxSum > 0f) (gotSum * 100f / maxSum) else null
+    }
 
-    // ── Mock Tests (stored under marks_mock_list so AutoMirrorEngine mirrors automatically) ──
+    // ── Mock Tests (marks_mock_list) ──────────────────────────────────────────
     fun getMockTests(ctx: Context): List<MockTestEntry> = runCatching {
         val raw = kvSp(ctx).getString("marks_mock_list", "[]") ?: "[]"
         val arr = JSONArray(raw)
-        List(arr.length()) { idx ->
+        (0 until arr.length()).map { idx ->
             val o = arr.getJSONObject(idx)
             MockTestEntry(
-                id = o.optLong("id", idx + 1L),
+                id = o.optLong("id", idx.toLong() + 1L),
                 title = o.optString("title", "Mock Test"),
                 scored = o.optDouble("scored", 0.0).toFloat(),
-                total = o.optDouble("total", 300.0).toFloat().coerceAtLeast(1f),
-                dateStr = o.optString("date", ""),
+                total = o.optDouble("total", 300.0).toFloat(),
+                dateLabel = o.optString("date", ""),
+                physics = o.optString("p", ""),
+                chemistry = o.optString("c", ""),
+                maths = o.optString("m", ""),
             )
-        }.reversed()
+        }.sortedByDescending { it.id }
     }.getOrDefault(emptyList())
 
-    fun addMockTest(ctx: Context, title: String, scored: Float, total: Float) {
+    fun addMockTest(
+        ctx: Context,
+        title: String,
+        scored: Float,
+        total: Float,
+        physics: String = "",
+        chemistry: String = "",
+        maths: String = "",
+    ) {
         val cleanTitle = title.trim().ifBlank { "Mock Test" }
         val safeTotal = total.coerceAtLeast(1f)
         val safeScored = scored.coerceIn(0f, safeTotal)
         val raw = kvSp(ctx).getString("marks_mock_list", "[]") ?: "[]"
         val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
         val today = SimpleDateFormat("dd MMM", Locale.US).format(Date())
-        arr.put(
-            JSONObject()
-                .put("id", System.currentTimeMillis())
-                .put("title", cleanTitle)
-                .put("scored", safeScored.toDouble())
-                .put("total", safeTotal.toDouble())
-                .put("date", today)
-        )
+        arr.put(JSONObject().apply {
+            put("id", System.currentTimeMillis())
+            put("title", cleanTitle)
+            put("scored", safeScored.toDouble())
+            put("total", safeTotal.toDouble())
+            put("date", today)
+            if (physics.isNotBlank()) put("p", physics.trim())
+            if (chemistry.isNotBlank()) put("c", chemistry.trim())
+            if (maths.isNotBlank()) put("m", maths.trim())
+        })
         kvSp(ctx).edit().putString("marks_mock_list", arr.toString()).apply()
         notifySync(ctx)
     }
@@ -226,18 +394,20 @@ object StudySuiteStore {
         val next = JSONArray()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            if (o.optLong("id") != id) next.put(o)
+            if (o.optLong("id", -1L) != id) next.put(o)
         }
         kvSp(ctx).edit().putString("marks_mock_list", next.toString()).apply()
         notifySync(ctx)
     }
 
-    // ── Mirror Export & Merge ─────────────────────────────────────────────────
+    // ── Sync Bridge (AutoMirrorEngine compatibility) ──────────────────────────
+    fun getHomeworkRaw(ctx: Context): String = hwSp(ctx).getString("items", "[]") ?: "[]"
+
     fun exportKvJson(ctx: Context): JSONObject {
         val obj = JSONObject()
-        kvSp(ctx).all.forEach { (k, v) ->
-            if ((k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) && v is String) {
-                obj.put(k, v)
+        for ((k, v) in kvSp(ctx).all) {
+            if (k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) {
+                obj.put(k, v?.toString().orEmpty())
             }
         }
         return obj

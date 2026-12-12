@@ -170,6 +170,7 @@ class AppListViewModel @Inject constructor(
         )
         val myLifeEntry = AppInfo(name = "My Life", packageName = "neth.iecal.questphone.my_life")
         val studyEntry = AppInfo(name = "Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
+        val studySuiteEntry = AppInfo(name = "Study Suite", packageName = "neth.iecal.questphone.study_suite")
         val pluginStoreEntry = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
         val pluginEntries = try { userRepository.getPluginPackages().toSet() } catch (_: Exception) { emptySet<String>() }
             .map { pkg ->
@@ -182,7 +183,7 @@ class AppListViewModel @Inject constructor(
                 ?: userRepository.getGameBoosterName().ifBlank { gameBoosterPkg.substringAfterLast('.') }
             listOf(AppInfo(name = boosterLabel, packageName = gameBoosterPkg))
         } else emptyList()
-        _filteredApps.value = (listOf(studyEntry, myLifeEntry, pluginStoreEntry, peopleEntry) + gameBoosterEntry + pluginEntries + sortedList)
+        _filteredApps.value = (listOf(studyEntry, studySuiteEntry, myLifeEntry, pluginStoreEntry, peopleEntry) + gameBoosterEntry + pluginEntries + sortedList)
             .distinctBy { it.packageName }
     }
 
@@ -261,6 +262,7 @@ class AppListViewModel @Inject constructor(
             "neth.iecal.questphone.jarvis",
             "neth.iecal.questphone.calculator_vault",
             "neth.iecal.questphone.study_tracker",
+            "neth.iecal.questphone.study_suite",
             "neth.iecal.questphone.notes",
             "neth.iecal.questphone.flashcards"
         )
@@ -289,6 +291,7 @@ class AppListViewModel @Inject constructor(
                     "neth.iecal.questphone.jarvis",
                     "neth.iecal.questphone.calculator_vault",
                     "neth.iecal.questphone.study_tracker",
+            "neth.iecal.questphone.study_suite",
                     "neth.iecal.questphone.notes",
                     "neth.iecal.questphone.flashcards"
                 )
@@ -334,6 +337,7 @@ class AppListViewModel @Inject constructor(
             val peopleEntry = AppInfo(name = "Knowledge Feed", packageName = "neth.iecal.questphone.people_db")
             val myLifeEntry2 = AppInfo(name = "My Life", packageName = "neth.iecal.questphone.my_life")
                 val studyEntry2 = AppInfo(name = "Ascension Hall", packageName = "neth.iecal.questphone.study_tracker")
+            val studySuiteEntry2 = AppInfo(name = "Study Suite", packageName = "neth.iecal.questphone.study_suite")
             val pluginStoreEntry2 = AppInfo(name = "Plugin Store", packageName = "neth.iecal.questphone.pluginstore")
             // Defensive copy to avoid ConcurrentModificationException
             val pluginPkgs = try { userRepository.getPluginPackages().toSet() } catch (_: Exception) { emptySet() }
@@ -352,7 +356,7 @@ class AppListViewModel @Inject constructor(
                     listOf(AppInfo(name = label2, packageName = gameBoosterPkg2))
                 else emptyList()
             } else emptyList()
-            val internalEntries2 = listOf(studyEntry2, myLifeEntry2, pluginStoreEntry2, peopleEntry)
+            val internalEntries2 = listOf(studyEntry2, studySuiteEntry2, myLifeEntry2, pluginStoreEntry2, peopleEntry)
             val matchingInternals2 = if (query.isBlank()) internalEntries2
                 else internalEntries2.filter { it.name.contains(query, ignoreCase = true) }
             _filteredApps.value = (matchingInternals2 + gameBoosterEntry2 + pluginEntries2 + sorted)
