@@ -310,7 +310,7 @@ fun AscensionHallScreen(
     val needsReload by vm._needsReload.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
-    val tabs = listOf("Realm", "Study", "Arena", "Stats")
+    val tabs = listOf("Realm", "Arena", "Stats")
 
     LaunchedEffect(Unit) { vm.load(ctx) }
     LaunchedEffect(needsReload) { if (needsReload) { vm.load(ctx); vm.consumeReload() } }
@@ -375,9 +375,8 @@ fun AscensionHallScreen(
         ) {
             when (selectedTab) {
                 0 -> RealmTab(s, vm, navController)
-                1 -> StudyTab(s, vm)
-                2 -> ArenaTab(s, navController)
-                3 -> StatsTab(navController)
+                1 -> ArenaTab(s, navController)
+                2 -> StatsTab(navController)
             }
         }
     }
@@ -442,7 +441,7 @@ private fun RealmTab(s: AscensionState, vm: AscensionHallViewModel, navControlle
             }
         }
 
-        if (s.todayClasses.isNotEmpty()) {
+        if (false && s.todayClasses.isNotEmpty()) {
             item { SettingsSectionHeader("Today's Classes") }
             items(s.todayClasses, key = { it.id }) { cls ->
                 val done = vm.isClassDoneToday(cls)

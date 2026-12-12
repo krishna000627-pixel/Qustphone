@@ -677,6 +677,9 @@ class AppBlockerService : Service() {
         if (!isAppUnlocked(unlockedPackageName)) {
             val expiryTime = System.currentTimeMillis() + duration
             AppBlockerServiceInfo.unlockedApps[unlockedPackageName] = expiryTime
+            if (unlockedPackageName == "com.google.android.apps.bard") {
+                AppBlockerServiceInfo.unlockedApps["com.google.android.googlequicksearchbox"] = expiryTime
+            }
             saveUnlockedAppsToServer()
             Log.d(TAG, "App ked via PIN: $unlockedPackageName. Unlocked until: $expiryTime")
             isOverlayActive = false
