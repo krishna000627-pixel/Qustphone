@@ -413,6 +413,26 @@ object StudySuiteStore {
         return obj
     }
 
+    fun backfillRemote(ctx: Context, kv: JSONObject?): Boolean {
+        if (kv == null || kv.length() == 0) return false
+        val sp = kvSp(ctx)
+        val ed = sp.edit()
+        var changed = false
+        val keys = kv.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) {
+                val v = kv.optString(k, "")
+                if (v.isNotEmpty() && sp.getString(k, "").isNullOrEmpty()) {
+                    ed.putString(k, v)
+                    changed = true
+                }
+            }
+        }
+        if (changed) ed.apply()
+        return changed
+    }
+
     fun applyRemote(ctx: Context, kv: JSONObject?, homeworkJson: String?) {
         if (kv != null) {
             val ed = kvSp(ctx).edit()

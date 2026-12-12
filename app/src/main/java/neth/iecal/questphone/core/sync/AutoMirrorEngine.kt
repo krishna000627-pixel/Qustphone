@@ -756,16 +756,19 @@ object AutoMirrorEngine {
                 }
             }
 
-            // 8c. Study Suite (Chapters, Homework, Attendance, Marks) LWW merge
+            // 8c. Study Suite (Chapters, Attendance, Marks) LWW merge + missing-key backfill
             o.optJSONObject("studySuite")?.let { st ->
                 val remoteStudyTs = st.optLong("updatedAt", 0L)
+                val kv = st.optJSONObject("kv")
                 if (remoteStudyTs > studyUpdatedAt(ctx)) {
                     neth.iecal.questphone.core.study.StudySuiteStore.applyRemote(
                         ctx = ctx,
-                        kv = st.optJSONObject("kv"),
+                        kv = kv,
                         homeworkJson = st.optString("homeworkJson", ""),
                     )
                     recordStudyUpdated(ctx, remoteStudyTs)
+                    changes++
+                } else if (neth.iecal.questphone.core.study.StudySuiteStore.backfillRemote(ctx, kv)) {
                     changes++
                 }
             }
