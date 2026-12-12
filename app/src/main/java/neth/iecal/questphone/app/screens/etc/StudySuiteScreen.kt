@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EventAvailable
@@ -758,7 +759,7 @@ private fun StageKpiChip(label: String, value: String, accent: Color, modifier: 
 }
 
 // ============================================================================
-// SUB-PAGE 2B — SUBJECT DETAIL (4-STAGE TAUGHT / WROTE / LEARNT / REVISED)
+// SUB-PAGE 2B — SUBJECT DETAIL (CONNECTED 4-STAGE PIPELINE, NO TOP LEGEND BOX)
 // ============================================================================
 @Composable
 private fun SubjectDetailSubPage(
@@ -789,7 +790,7 @@ private fun SubjectDetailSubPage(
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
@@ -826,7 +827,7 @@ private fun SubjectDetailSubPage(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.1.sp,
                     color = accent,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp, start = 4.dp),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp),
                 )
             }
 
@@ -840,32 +841,24 @@ private fun SubjectDetailSubPage(
                 color = cs.surface,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (isLearnt) accent.copy(alpha = 0.45f) else cs.outline.copy(alpha = 0.2f),
+                    color = if (isLearnt) accent.copy(alpha = 0.35f) else cs.outline.copy(alpha = 0.18f),
                 ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(if (isLearnt) accent.copy(alpha = 0.2f) else cs.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "$n",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isLearnt) accent else cs.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = "%02d".format(n),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isLearnt) accent else cs.onSurfaceVariant,
+                        )
                         Text(
                             text = subj.chapters[n - 1],
                             style = MaterialTheme.typography.bodyMedium,
@@ -875,29 +868,43 @@ private fun SubjectDetailSubPage(
                         )
                     }
 
-                    // 4-Stage Toggle Pills: Taught · Wrote · Learnt · Revised
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    // Connected 4-Stage Pipeline: Taught -> Wrote -> Learnt -> Revised
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp),
                     ) {
-                        StagePill("Taught", isTaught, Color(0xFF4FC3F7), Modifier.weight(1f)) {
-                            StudySuiteStore.toggleTaught(ctx, subj.id, n)
-                            onChanged()
-                        }
-                        StagePill("Wrote", isWrote, Color(0xFFFFB74D), Modifier.weight(1f)) {
-                            val err = StudySuiteStore.toggleWrote(ctx, subj.id, n)
-                            if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
-                            else onChanged()
-                        }
-                        StagePill("Learnt", isLearnt, Color(0xFF81C784), Modifier.weight(1f)) {
-                            val err = StudySuiteStore.toggleLearnt(ctx, subj.id, n)
-                            if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
-                            else onChanged()
-                        }
-                        StagePill("Revised", isRevised, Color(0xFFBA68C8), Modifier.weight(1f)) {
-                            val err = StudySuiteStore.toggleRevised(ctx, subj.id, n)
-                            if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
-                            else onChanged()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp)
+                                .padding(top = 10.dp)
+                                .height(2.dp)
+                                .background(cs.outline.copy(alpha = 0.2f))
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            PipelineNode("Taught", isTaught, Color(0xFF4FC3F7)) {
+                                StudySuiteStore.toggleTaught(ctx, subj.id, n)
+                                onChanged()
+                            }
+                            PipelineNode("Wrote", isWrote, Color(0xFFFBBF24)) {
+                                val err = StudySuiteStore.toggleWrote(ctx, subj.id, n)
+                                if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                                else onChanged()
+                            }
+                            PipelineNode("Learnt", isLearnt, Color(0xFF4ADE80)) {
+                                val err = StudySuiteStore.toggleLearnt(ctx, subj.id, n)
+                                if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                                else onChanged()
+                            }
+                            PipelineNode("Revised", isRevised, Color(0xFFC084FC)) {
+                                val err = StudySuiteStore.toggleRevised(ctx, subj.id, n)
+                                if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+                                else onChanged()
+                            }
                         }
                     }
                 }
@@ -909,33 +916,49 @@ private fun SubjectDetailSubPage(
 }
 
 @Composable
-private fun StagePill(
+private fun PipelineNode(
     label: String,
     active: Boolean,
     accent: Color,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (active) accent.copy(alpha = 0.22f) else cs.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, if (active) accent else Color.Transparent),
-        modifier = modifier,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 7.dp),
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(if (active) accent else cs.surfaceVariant)
+                .border(
+                    width = 1.5.dp,
+                    color = if (active) accent else cs.outline.copy(alpha = 0.45f),
+                    shape = CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                color = if (active) accent else cs.onSurfaceVariant,
-                fontSize = 11.sp,
-            )
+            if (active) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = label,
+                    tint = Color.Black,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) accent else cs.onSurfaceVariant,
+            fontSize = 10.sp,
+        )
     }
 }
 
